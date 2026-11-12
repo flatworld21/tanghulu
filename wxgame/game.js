@@ -1,0 +1,99 @@
+/* 糖葫芦分分乐 · 微信小游戏入口（平台适配层）
+ * 游戏主体在 js/th.js，由根目录 build.js 从 src/game.js 生成，请勿直接修改 th.js。
+ * 改玩法：改 src/game.js → 运行 node build.js → 在开发者工具里点「编译」。
+ */
+const TH = require('./js/th.js');
+
+/* ===== 上线前需要你改的配置 ===== */
+// 1) 开通「流量主」后，在小游戏后台创建激励视频广告位，把 ID 填在这里（形如 'adunit-xxxxxxxxxxxx'）。
+//    留空时使用模拟广告页（不产生收入）。
+const AD_UNIT_ID = '';
+// 2) 内测开关：true 时主页有「复制内测数据」按钮、模拟广告写着“内测期间免费”。
+//    正式提交审核前改成 false。
+const BETA = true;
+/* ================================ */
+
+const SHARE_IMG = 'images/share.png';
+const SHARE_TITLE = '这串糖葫芦我分好了，你能过几关？🍡';
+
+const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+const canvas = wx.createCanvas(); // 第一次创建的是上屏画布
+
+// 顶部避开刘海和右上角「胶囊」按钮，底部避开 iPhone 横条
+let menuBtn = null;
+try { menuBtn = wx.getMenuButtonBoundingClientRect(); } catch (e) {}
+const sa = info.safeArea || { top: 0, bottom: info.windowHeight };
+const safeTop = Math.max(sa.top || 0, menuBtn && menuBtn.bottom ? menuBtn.bottom + 6 : 0);
+const safeBottom = Math.max(0, info.windowHeight - (sa.bottom || info.windowHeight));
+
+/* ----- 激励视频广告 ----- */
+let rewarded = null, rewardedCb = null;
+function finishAd(ok) { const cb = rewardedCb; rewardedCb = null; if (cb) cb(ok); }
+function initRewarded() {
+  if (!AD_UNIT_ID || !wx.createRewardedVideoAd || rewarded) return;
+  rewarded = wx.createRewardedVideoAd({ adUnitId: AD_UNIT_ID }); // 创建即开始预加载
+  rewarded.onClose(res => finishAd(!res || res.isEnded));      // 看完才发奖励
+  rewarded.onError(() => finishAd(null));                       // 没广告可播 -> 退回模拟页
+}
+function showRewarded(kind, cb) {
+  initRewarded();
+  if (!rewarded) { cb(null); return; }
+  rewardedCb = cb;
+  rewarded.show().catch(() => rewarded.load().then(() => rewarded.show()).catch(() => finishAd(null)));
+}
+initRewarded();
+
+/* ----- 剪贴板：后台隐私指引未声明「剪切板」时会失败，改为弹窗显示内容 ----- */
+function copy(text, ok) {
+  wx.setClipboardData({
+    data: text,
+    success: () => ok && ok(),
+    fail: () => wx.showModal({ title: '请截图发给开发者', content: text.slice(0, 600), showCancel: false })
+  });
+}
+
+/* ----- 音效：基础库 2.19+ 才有 WebAudio，没有就静音运行 ----- */
+function audio() {
+  if (!wx.createWebAudioContext) return null;
+  const a = wx.createWebAudioContext();
+  return a && a.createOscillator ? a : null;
+}
+
+const game = TH.boot({
+  name: 'wx',
+  beta: BETA,
+  lang: (() => { try { return (wx.getAppBaseInfo ? wx.getAppBaseInfo() : wx.getSystemInfoSync()).language || 'zh_CN'; } catch (e) { return 'zh_CN'; } })(),
+  canvas,
+  font: 'sans-serif',
+  createCanvas: () => wx.createCanvas(),
+  size: () => ({ w: info.windowWidth, h: info.windowHeight, dpr: Math.min(info.pixelRatio || 2, 2), st: safeTop, sb: safeBottom }),
+  onResize: null,
+  load: k => { try { return wx.getStorageSync(k) || null; } catch (e) { return null; } },
+  save: (k, v) => { try { wx.setStorageSync(k, v); } catch (e) {} },
+  audio,
+  vibrate: ms => {
+    if (ms >= 60) wx.vibrateLong({});
+    else wx.vibrateShort({ type: ms > 25 ? 'medium' : 'light' });
+  },
+  // 结算页「分享战绩」：转发给好友，标题带上本局成绩
+  share: s => wx.shareAppMessage({ title: s.title, imageUrl: SHARE_IMG }),
+  copy,
+  rewardedAd: AD_UNIT_ID ? showRewarded : null,
+  onHide: fn => wx.onHide(fn),
+  raf: f => requestAnimationFrame(f),
+  now: () => Date.now(),
+  onTouch: h => {
+    const each = (e, fn) => { const ts = e.changedTouches || []; for (let i = 0; i < ts.length; i++) fn(ts[i]); };
+    wx.onTouchStart(e => each(e, t => h.start(t.identifier, t.clientX, t.clientY)));
+    wx.onTouchMove(e => each(e, t => h.move(t.identifier, t.clientX, t.clientY)));
+    wx.onTouchEnd(e => each(e, t => h.end(t.identifier, t.clientX, t.clientY)));
+    wx.onTouchCancel(e => each(e, t => h.cancel(t.identifier)));
+  }
+});
+GameGlobal.__THGAME = game; // 方便在开发者工具控制台调试
+
+// 右上角「…」菜单：转发给好友 / 分享到朋友圈
+wx.showShareMenu({ withShareTicket: true, menus: ['shareAppMessage', 'shareTimeline'] });
+wx.onShareAppMessage(() => ({ title: SHARE_TITLE, imageUrl: SHARE_IMG }));
+if (wx.onShareTimeline) wx.onShareTimeline(() => ({ title: '糖葫芦分分乐：把果子分好类，串成糖葫芦！', imageUrl: SHARE_IMG }));
+wx.setKeepScreenOn({ keepScreenOn: true });

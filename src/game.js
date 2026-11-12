@@ -1,0 +1,673 @@
+/* 糖葫芦分分乐 · 游戏主体（网页 / 微信小游戏 / CrazyGames 共用）
+ * 不直接使用 DOM，所有平台差异通过 boot(PF) 传入的 PF 对象提供：
+ *   canvas, createCanvas(), size()->{w,h,dpr,st,sb}, onResize(fn), load(k), save(k,v),
+ *   audio(), vibrate(ms), share({title,text}), copy(text,ok), rewardedAd(kind,cb)|null,
+ *   onHide(fn), raf(fn), now(), onTouch({start,move,end,cancel,cmd}), font, name, beta,
+ *   desktop（可选，true 表示鼠标键盘设备；cmd('pause'|'undo'|'hint'|'restart') 由键盘触发）
+ */
+var TH = (function () {
+//<core>
+const CAP=4; // 每根签最多串 4 个果子
+const FRUITS=[
+ {e:'🍓',n:'草莓',ne:'Strawberry',c:'#ff5d6c'},
+ {e:'🍊',n:'橘子',ne:'Orange',c:'#ff9f3a'},
+ {e:'🍇',n:'葡萄',ne:'Grape',c:'#a06bff'},
+ {e:'🥝',n:'猕猴桃',ne:'Kiwi',c:'#8fce4a'},
+ {e:'🍑',n:'桃子',ne:'Peach',c:'#ff9eb0'},
+ {e:'🍋',n:'柠檬',ne:'Lemon',c:'#ffe14a'},
+ {e:'🍒',n:'樱桃',ne:'Cherry',c:'#e0213f'},
+ {e:'🍍',n:'菠萝',ne:'Pineapple',c:'#f2c230'},
+ {e:'🍉',n:'西瓜',ne:'Watermelon',c:'#4fc36a'},
+ {e:'🍎',n:'苹果',ne:'Apple',c:'#f0453a'},
+ {e:'🍐',n:'梨',ne:'Pear',c:'#c9dd55'},
+ {e:'🥥',n:'椰子',ne:'Coconut',c:'#b98b5e'}];
+function rng32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* —— 规则（签 = 数组，下标 0 是最底下的果子，数字是果子种类）—— */
+const topRun=s=>{let n=s.length;if(!n)return 0;const t=s[n-1];let r=1;while(r<n&&s[n-1-r]===t)r++;return r};
+const uniform=s=>s.length>0&&topRun(s)===s.length;
+const complete=s=>s.length===CAP&&uniform(s);
+const canMove=(st,a,b)=>a!==b&&st[a].length>0&&st[b].length<CAP&&(st[b].length===0||st[b][st[b].length-1]===st[a][st[a].length-1]);
+// 把 a 顶上连着的同种果子挪到 b（放不下的留在原地），返回挪了几个
+function doMove(st,a,b){if(!canMove(st,a,b))return 0;const n=Math.min(topRun(st[a]),CAP-st[b].length);for(let i=0;i<n;i++)st[b].push(st[a].pop());return n}
+const isDone=st=>st.every(s=>s.length===0||complete(s));
+// 还有没有「有意义」的走法（整串同种挪到空签不算）
+function hasMove(st){for(let a=0;a<st.length;a++){if(!st[a].length||complete(st[a]))continue;for(let b=0;b<st.length;b++){if(!canMove(st,a,b))continue;if(!st[b].length&&uniform(st[a]))continue;return true}}return false}
+
+/* —— 求解器：深度优先 + 查重。用来保证每一关有解，也用来给「提示」 —— */
+function solve(start,maxNodes){
+  const st=start.map(s=>s.slice()),seen=new Set(),path=[];let nodes=0;const lim=maxNodes||60000;
+  const key=()=>st.map(s=>s.join(',')).sort().join('|');
+  function moves(){
+    const out=[];let emptyUsed;
+    for(let a=0;a<st.length;a++){const A=st[a];if(!A.length||complete(A))continue;const run=topRun(A),uni=run===A.length;emptyUsed=false;
+      for(let b=0;b<st.length;b++){if(!canMove(st,a,b))continue;const B=st[b];
+        if(!B.length){if(uni||emptyUsed)continue;emptyUsed=true;out.push([a,b,run,1])}
+        else{const room=CAP-B.length;if(room<run)out.push([a,b,room,0]); // 只能挪一部分：最后才试
+          else out.push([a,b,run,uniform(B)?(B.length+run===CAP?4:3):2])}}}
+    out.sort((x,y)=>y[3]-x[3]);return out;
+  }
+  function dfs(){
+    if(isDone(st))return true;if(++nodes>lim)return false;
+    const k=key();if(seen.has(k))return false;seen.add(k);
+    for(const m of moves()){const a=m[0],b=m[1],n=m[2];
+      for(let i=0;i<n;i++)st[b].push(st[a].pop());path.push([a,b]);
+      if(dfs())return true;
+      path.pop();for(let i=0;i<n;i++)st[a].push(st[b].pop());
+      if(nodes>lim)return false}
+    return false;
+  }
+  return dfs()?path:null;
+}
+
+/* —— 关卡：第 n 关有几种果子、是不是「盲盒关」（压在下面的果子先盖住） —— */
+const STEPS=[[1,2],[2,3],[4,4],[7,5],[11,6],[17,7],[25,8],[35,9],[49,10],[65,11],[85,12]]; // [从第几关起, 果子种类数]
+function levelSpec(n){
+  let colors=2;for(const s of STEPS)if(n>=s[0])colors=s[1];
+  const first=STEPS.some(s=>s[0]===n&&n>1); // 这一关第一次出现新果子
+  return{n,colors,empty:n===1?1:2,hidden:n>=12&&n%4===0&&!first,first};
+}
+function dailySpec(dateNum,maxLvl){const base=levelSpec(Math.max(1,maxLvl)).colors;return{n:0,colors:Math.max(5,Math.min(12,base+1)),empty:2,hidden:dateNum%2===0,first:false,daily:true}}
+// 按规格发牌：随机打乱，要求有解、开局没有现成的整串
+function deal(spec,seed){
+  for(let k=0;k<200;k++){
+    const r=rng32(seed*977+k*7919+13),bag=[];
+    for(let c=0;c<spec.colors;c++)for(let i=0;i<CAP;i++)bag.push(c);
+    for(let i=bag.length-1;i>0;i--){const j=Math.floor(r()*(i+1)),t=bag[i];bag[i]=bag[j];bag[j]=t}
+    const st=[];for(let c=0;c<spec.colors;c++)st.push(bag.slice(c*CAP,c*CAP+CAP));
+    for(let i=0;i<spec.empty;i++)st.push([]);
+    if(st.some(complete))continue;
+    if(spec.colors>2&&st.some(s=>s.length&&topRun(s)>=3))continue;
+    const sol=solve(st,40000);
+    if(sol)return{sticks:st,sol:sol.length,tries:k+1};
+  }
+  return null;
+}
+const genLevel=n=>deal(levelSpec(n),n);
+//</core>
+
+const VER='0.1';
+
+function boot(PF){
+/* ================= 基础 ================= */
+const W=420;let H=747,S=1,OX=0,OY=0,SW=420,SH=747,DPR=1;
+const cv=PF.canvas,ctx=cv.getContext('2d');
+const FONT=PF.font||'sans-serif';
+// 微信小游戏画布只认 normal/bold 字重
+const F=(size,wt)=>((wt==='900'&&PF.name==='wx')?'bold':(wt||'bold'))+' '+Math.round(size*10)/10+'px '+FONT;
+// 内测开关：true 显示「复制内测数据」和内测文案；正式提审前由各平台外壳传 beta:false
+const BETA=PF.beta!==false,AD_WAIT=BETA?5:2;
+function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+
+/* ================= 存档 ================= */
+const SKEY='thfl_save_v1';
+let save={st:{first:'',days:[],wins:0,dailyWins:0,sec:0,ads:{},adSkip:0,props:{u:0,h:0,k:0},restarts:0,moves:0,stuck:0},
+  lvl:0,coins:30,props:{u:10,h:3,k:2},daily:{d:'',done:false},mute:false,tut:false};
+let FRESH=true; // 第一次打开（没有存档）
+try{const s=JSON.parse(PF.load(SKEY)||'null');if(s){FRESH=false;const st=Object.assign({},save.st,s.st||{});save=Object.assign(save,s);save.st=st}}catch(e){}
+function persist(){try{PF.save(SKEY,JSON.stringify(save))}catch(e){}}
+const stat=()=>save.st;
+function markDay(){const d=todayStr(),s=stat();if(!s.first)s.first=d;if(s.days.indexOf(d)<0){s.days.push(d);if(s.days.length>60)s.days.shift()}}
+const PRICE={u:5,h:20,k:40};
+/* ================= 语言：手机系统是中文就显示中文，否则英文；主页可手动切换 ================= */
+let ZH=true;
+function applyLang(){ZH=save.lang?save.lang==='zh':/^zh/i.test(String(PF.lang||'zh'));try{PF.onLang&&PF.onLang(ZH)}catch(e){}}
+const tr=(zh,en)=>ZH?zh:en, fruitName=f=>ZH?f.n:f.ne;
+applyLang();
+
+/* ================= 音效（合成音，无需素材） ================= */
+let AC=null,audioOK=true;
+function ac(){
+  if(!audioOK)return null;
+  if(!AC){try{AC=PF.audio()}catch(e){AC=null}if(!AC||!AC.createOscillator){audioOK=false;return null}}
+  try{if(AC.state!=='running'&&AC.resume)AC.resume()}catch(e){}
+  return AC;
+}
+function tone(f,d,type,vol,f2,delay){
+  if(save.mute)return;const a=ac();if(!a)return;
+  try{
+    const t=a.currentTime+(delay||0),o=a.createOscillator(),g=a.createGain();
+    o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
+    g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol||0.2,t+0.012);g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+    o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+d+0.03);
+  }catch(e){audioOK=false}
+}
+const sClick=()=>tone(700,0.06,'triangle',0.1);
+const sSel=()=>tone(540,0.08,'sine',0.16,720);
+const sMove=n=>{for(let i=0;i<n;i++)tone(420+i*70,0.09,'triangle',0.15,300+i*70,i*0.05)};
+const sBad=()=>tone(170,0.12,'square',0.06,120);
+const sDone=()=>[659,784,1047].forEach((f,i)=>tone(f,0.18,'triangle',0.18,null,i*0.07));
+const sWin=()=>[523,659,784,1047,1319].forEach((f,i)=>tone(f,0.25,'triangle',0.2,null,i*0.1));
+function vib(ms){if(!save.mute)try{PF.vibrate(ms)}catch(e){}}
+
+/* ================= 状态 ================= */
+// sticks：每根签是果子对象的数组（下标 0 在最底下）。果子 {t 种类, h 是否盖住, fx/fy/at 飞行动画}
+const GM={state:'menu',mode:'level',lvl:1,spec:null,sticks:[],start:null,sel:-1,hist:[],moves:0,t:0,usedU:0,usedH:0,extra:false,
+  hint:null,tutHint:null,winT:0,end:null,ad:null,toast:null,nudge:{i:-1,t:0},doneT:{},paid:false};
+
+function layout(){
+  const z=PF.size();SW=z.w;SH=z.h;DPR=z.dpr;
+  const avail=Math.max(100,SH-z.st-z.sb);
+  H=Math.max(747,Math.min(940,Math.round(W*avail/SW)));
+  S=Math.min(SW/W,avail/H);KB=S<0.8?Math.min(1.3,0.8/S):1;OX=(SW-W*S)/2;OY=z.st+(avail-H*S)/2;
+  const cw=Math.round(SW*DPR),ch=Math.round(SH*DPR);
+  if(cv.width!==cw)cv.width=cw;if(cv.height!==ch)cv.height=ch;
+}
+
+/* ================= 贴图：emoji 按尺寸缓存 ================= */
+const sprites={};
+function emo(e,size){
+  const k=e+'|'+size;if(sprites[k])return sprites[k];
+  const q=2.5,P=Math.ceil(size*0.15),c=PF.createCanvas();c.width=c.height=Math.ceil((size+P*2)*q);
+  const g=c.getContext('2d');g.scale(q,q);g.font=size+'px '+FONT;g.textAlign='center';g.textBaseline='middle';g.fillStyle='#000';
+  g.fillText(e,size/2+P,size/2+P+size*0.06);c.S=size+P*2;return sprites[k]=c;
+}
+function drawEmo(e,x,y,size,rot,alpha){
+  const base=size<=24?24:size<=44?44:size<=64?64:110,sp=emo(e,base),w=sp.S*size/base;
+  ctx.save();ctx.translate(x,y);if(rot)ctx.rotate(rot);if(alpha!=null)ctx.globalAlpha=alpha;
+  ctx.drawImage(sp,-w/2,-w/2,w,w);ctx.restore();
+}
+
+/* ================= 特效 ================= */
+let parts=[],texts=[],amb=[];
+function burst(x,y,col,n,sp){for(let i=0;i<n;i++){const a=Math.random()*6.28,v=sp*(0.3+Math.random()*0.7);
+  parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:0,max:0.45+Math.random()*0.4,col,size:2+Math.random()*5,ring:false})}}
+function ring(x,y,r,col){parts.push({x,y,vx:0,vy:0,life:0,max:0.4,col,size:r,ring:true})}
+function floatText(x,y,str,size,col,big){if(big)texts=texts.filter(f=>!(f.big&&Math.abs(f.y-y)<24));texts.push({x,y,str,size,col,life:0,max:big?1.6:0.9,big:!!big})}
+function initAmb(){amb=[];for(let i=0;i<16;i++)amb.push({x:Math.random()*W,y:Math.random()*940,r:14+Math.random()*30,v:6+Math.random()*12,ph:Math.random()*6,c:i%3})}
+function toast(s){GM.toast={s:String(s),t:0}}
+
+/* ================= 棋盘位置 ================= */
+const FS=46; // 相邻两个果子的间距
+function geo(){
+  const n=GM.sticks.length,rows=n<=7?1:2,per=rows===1?n:Math.ceil(n/2),sw=Math.min(64,(W-16)/per),rh=CAP*FS+64;
+  const aT=96,aB=H-96,tot=rows*rh+(rows-1)*10;
+  return{n,rows,per,sw,rh,y0:aT+Math.max(0,(aB-aT-tot)/2)};
+}
+function stickXY(i,g){
+  g=g||geo();const row=i<g.per?0:1,cnt=row===0?g.per:g.n-g.per,k=row===0?i:i-g.per;
+  const yb=g.y0+row*(g.rh+10)+g.rh-34; // 最底下那个果子的中心
+  return{x:W/2+(k-(cnt-1)/2)*g.sw,yb,top:yb-(CAP-1)*FS-24,row,cnt};
+}
+const ints=()=>GM.sticks.map(s=>s.map(f=>f.t));
+const stickDone=i=>{const s=GM.sticks[i];return s.length===CAP&&s.every(f=>f.t===s[0].t)};
+// 果子现在画在哪（含被选中时抬起、飞行中的位置）
+function fruitPos(i,k,p,t){
+  const s=GM.sticks[i],f=s[k];let x=p.x,y=p.yb-k*FS;
+  if(GM.sel===i&&!GM.winT){const run=topRun(s.map(o=>o.t));if(k>=s.length-run)y-=20+Math.sin(t*6)*3}
+  if(f.at<1){const a=Math.max(0,f.at),e=1-(1-a)*(1-a);return{x:f.fx+(x-f.fx)*e,y:f.fy+(y-f.fy)*e-Math.sin(Math.PI*a)*(f.arc||0),a}}
+  return{x,y,a:1};
+}
+
+/* ================= 流程 ================= */
+function goMenu(){GM.state='menu';GM.end=null;GM.sel=-1;GM.hint=null;layout();parts=[];texts=[]}
+function mkFruit(t,h){return{t,h:!!h,fx:0,fy:0,at:1,arc:0,enter:false}}
+function build(src,hidden){ // 从整数关卡摆出果子，带「掉下来」的入场动画
+  GM.sticks=src.map(s=>s.map((t,k)=>mkFruit(t,hidden&&k<s.length-1)));
+  const g=geo();GM.sticks.forEach((s,i)=>{const p=stickXY(i,g);s.forEach((f,k)=>{f.fx=p.x;f.fy=p.yb-k*FS-260;f.at=-(i*0.035+k*0.05);f.arc=0;f.enter=true})});
+}
+function startGame(mode,lvl){
+  mode=mode==='daily'?'daily':'level';
+  GM.mode=mode;GM.lvl=mode==='daily'?0:Math.max(1,lvl||save.lvl+1);GM.state='play';GM.end=null;
+  markDay();persist();
+  const dn=parseInt(todayStr().replace(/-/g,''),10);
+  let spec=mode==='daily'?dailySpec(dn,save.lvl+1):levelSpec(GM.lvl),L=deal(spec,mode==='daily'?dn:GM.lvl);
+  while(!L&&spec.colors>2){spec=Object.assign({},spec,{colors:spec.colors-1});L=deal(spec,GM.lvl+7)} // 兜底：理论上用不到
+  GM.spec=spec;GM.start=L.sticks.map(s=>s.slice());GM.extra=false;GM.paid=false;
+  GM.usedU=0;GM.usedH=0;GM.moves=0;GM.t=0;
+  resetBoard();parts=[];texts=[];
+  const y=96+26;
+  if(mode==='daily')floatText(W/2,y,tr('每日挑战：今天全世界同一题','Daily: same puzzle for everyone today'),ZH?22:18,'#ffe36e',true);
+  else if(spec.first){const f=FRUITS[spec.colors-1];floatText(W/2,y,tr('新果子：'+f.e+' '+f.n+'！','New fruit: '+f.e+' '+f.ne+'!'),26,'#9bffcf',true)}
+  else if(spec.hidden)floatText(W/2,y,tr('盲盒关：下面的果子先藏起来','Mystery level: lower fruits are hidden'),ZH?22:18,'#d9bfff',true);
+}
+function resetBoard(){
+  const src=GM.start.map(s=>s.slice());if(GM.extra)src.push([]);
+  build(src,GM.spec.hidden);GM.sel=-1;GM.hist=[];GM.hint=null;GM.winT=0;GM.doneT={};GM.nudge={i:-1,t:0};
+  refreshTut();
+}
+function restart(){if(GM.state!=='play'&&GM.state!=='pause')return;GM.state='play';stat().restarts++;resetBoard();toast(tr('重新开始这一关','Level restarted'))}
+function refreshTut(){GM.tutHint=null;if(!save.tut&&GM.mode==='level'&&GM.lvl===1){const s=solve(ints(),5000);if(s&&s.length)GM.tutHint={a:s[0][0],b:s[0][1]}}}
+
+// 把 a 顶上的同种果子挪到 b。成功返回 true
+function move(a,b){
+  const st=ints();if(!canMove(st,a,b))return false;
+  const g=geo(),t=PF.now()/1000,pa=stickXY(a,g),pb=stickXY(b,g),A=GM.sticks[a],B=GM.sticks[b];
+  const n=Math.min(topRun(st[a]),CAP-B.length),moved=[];
+  for(let i=0;i<n;i++){const k=A.length-1,pos=fruitPos(a,k,pa,t),f=A.pop();f.fx=pos.x;f.fy=pos.y;f.at=-i*0.25;f.arc=34+Math.abs(pa.x-pb.x)*0.08+(pa.row!==pb.row?20:0);B.push(f);moved.push(f)}
+  let rev=null;if(A.length&&A[A.length-1].h){rev=A[A.length-1];rev.h=false;ring(pa.x,pa.yb-(A.length-1)*FS,26,'#d9bfff')}
+  GM.hist.push({a,b,n,rev});GM.moves++;stat().moves++;GM.hint=null;GM.sel=-1;sMove(n);vib(8);
+  if(stickDone(b)){GM.doneT[b]=t;const c=FRUITS[B[0].t].c,y=pb.yb-1.5*FS;burst(pb.x,y,c,22,220);burst(pb.x,y,'#ffe9a8',12,160);ring(pb.x,y,60,'#ffe9a8');sDone();vib(25)}
+  if(isDone(ints())){GM.winT=0.001;GM.sel=-1;happy()}
+  else if(!hasMove(ints())){stat().stuck++;toast(tr('没有能走的了\n试试悔棋，或者加一根签','No moves left\nTry Undo or add a skewer'))}
+  refreshTut();
+  return true;
+}
+function undo(){
+  const h=GM.hist.pop();if(!h)return false;const g=geo(),t=PF.now()/1000,pa=stickXY(h.a,g),pb=stickXY(h.b,g),A=GM.sticks[h.a],B=GM.sticks[h.b];
+  if(h.rev)h.rev.h=true;delete GM.doneT[h.b];
+  const tmp=[];for(let i=0;i<h.n;i++){const k=B.length-1,pos=fruitPos(h.b,k,pb,t),f=B.pop();f.fx=pos.x;f.fy=pos.y;f.at=0;f.arc=30;tmp.push(f)}
+  while(tmp.length)A.push(tmp.shift());
+  GM.sel=-1;GM.hint=null;refreshTut();tone(360,0.1,'triangle',0.14,520);return true;
+}
+function tapStick(i){
+  if(GM.state!=='play'||GM.winT)return;const s=GM.sticks[i];
+  const bad=()=>{GM.nudge={i,t:0.25};sBad()};
+  if(GM.sel<0){if(!s.length||stickDone(i)){bad();return}GM.sel=i;sSel();return}
+  if(GM.sel===i){GM.sel=-1;sClick();return}
+  if(move(GM.sel,i))return;
+  if(s.length&&!stickDone(i)){GM.sel=i;sSel()}else bad();
+}
+function finish(){
+  GM.state='end';GM.sel=-1;GM.hint=null;
+  const sp=GM.spec;let earn=0,first=false,title=tr('过关啦！','Level clear!');
+  if(!GM.paid){GM.paid=true;stat().wins++;
+    if(GM.mode==='daily'){title=tr('挑战完成！','Challenge done!');stat().dailyWins++;const d=todayStr();if(!(save.daily.d===d&&save.daily.done)){save.daily={d,done:true};earn=30;first=true}else earn=5}
+    else{first=GM.lvl>save.lvl;earn=first?10+(sp.hidden?5:0)+(GM.lvl%10===0?10:0):3;save.lvl=Math.max(save.lvl,GM.lvl);if(!save.tut)save.tut=true}
+  }
+  save.coins+=earn;persist();sWin();vib(60);
+  for(let i=0;i<5;i++)burst(Math.random()*W,H*0.2+Math.random()*H*0.4,['#ffd166','#ff7b6b','#7ddf9a','#6fb8ff','#c59bff'][i],24,260);
+  GM.end={title,earn,dbl:earn>0,moves:GM.moves,sec:Math.round(GM.t),next:GM.mode==='level',first};
+}
+function shareInfo(){
+  const n=save.lvl,row=FRUITS.slice(0,levelSpec(Math.max(1,n)).colors).map(f=>f.e).join('');
+  if(!ZH)return{title:'I cleared level '+n+' in Candy Skewers. How far can you get?',text:'🍡 Candy Skewers\nCleared level '+n+(GM.end?' in '+GM.end.moves+' moves':'')+'\n'+row+'\nHow far can you get?'};
+  return{title:'我在糖葫芦分分乐闯到第 '+n+' 关，你能过几关？',text:'🍡《糖葫芦分分乐》\n闯到第 '+n+' 关'+(GM.end?'，这关用了 '+GM.end.moves+' 步':'')+'\n'+row+'\n你能过几关？'};
+}
+
+/* ================= 每日礼包：连续来的天数越多给得越多（第 7 天封顶），断一天从头算 ================= */
+const GIFT=[20,30,40,50,60,80,120];
+function dayDiff(a,b){return Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/864e5)}
+function giftInfo(){const g=save.gift||{d:'',n:0},t=todayStr(),claimed=g.d===t,n=claimed?g.n:(g.d&&dayDiff(g.d,t)===1?g.n:0);
+  return{claimed,day:n+1,amt:GIFT[Math.min(n,GIFT.length-1)]}} // 已领时 amt/day 指明天的
+function claimGift(){const i=giftInfo();if(i.claimed)return;save.gift={d:todayStr(),n:i.day};save.coins+=i.amt;stat().gifts=(stat().gifts||0)+1;persist();
+  tone(660,0.12,'triangle',0.15,990);tone(990,0.2,'triangle',0.15,1320,0.1);
+  toast(tr('每日礼包 🍬+'+i.amt+'！连续第 '+i.day+' 天，明天更多','Daily gift 🍬+'+i.amt+'! Day '+i.day+' streak, more tomorrow'))}
+
+/* ================= 道具：u 悔棋 / h 提示 / k 加一根签 ================= */
+function useProp(p){
+  if(GM.state!=='play'||GM.winT)return;
+  if(p==='u'&&!GM.hist.length){toast(tr('还没有可以悔的棋','Nothing to undo yet'));return}
+  if(p==='k'&&GM.extra){toast(tr('每关只能加一根签','Only one extra skewer per level'));return}
+  let sol=null;
+  if(p==='h'){sol=solve(ints(),80000);if(!sol||!sol.length){toast(tr('这样走下去过不了关\n先悔棋，或者加一根签','This position can\'t be solved\nUndo first, or add a skewer'));return}}
+  if(save.props[p]<=0){
+    if(save.coins<PRICE[p]){if(FREE){toast(tr('糖果不够啦（过关和每日礼包都会送）','Not enough candy (earn it by clearing levels)'));return}showAd('prop',()=>{save.props[p]++;persist();toast(tr('获得 1 个道具，再点一次使用','Got 1 item, tap again to use it'))});return}
+    save.coins-=PRICE[p];save.props[p]++;toast(tr('花费 🍬'+PRICE[p]+' 购买成功','Bought for 🍬'+PRICE[p]));
+  }
+  save.props[p]--;stat().props[p]++;
+  if(p==='u'){undo();GM.usedU++}
+  else if(p==='h'){GM.hint={a:sol[0][0],b:sol[0][1]};GM.sel=-1;GM.usedH++;tone(880,0.15,'sine',0.14,1320)}
+  else{GM.extra=true;GM.sticks.push([]);GM.hint=null;const g=geo(),q=stickXY(GM.sticks.length-1,g);ring(q.x,q.yb-1.5*FS,70,'#ffe9a8');tone(300,0.3,'sine',0.18,600);toast(tr('多了一根空签！','One more empty skewer!'))}
+  persist();
+}
+
+// 平台暂时不能放广告时（PF.freeRewards，如 CrazyGames 基础上线期）：奖励直接发，按钮上不写「看广告」
+const FREE=!!PF.freeRewards;
+function adLab(s){if(!FREE)return s;s=s.replace(/^📺 (看广告 · |看广告|Watch ad · |Watch ad: )/,'');return '🎁 '+s.charAt(0).toUpperCase()+s.slice(1)}
+/* ================= 激励广告 ================= */
+// 平台有真实广告时调用 PF.rewardedAd；没有（或拉取失败）时显示模拟广告页
+function showAd(kind,cb){
+  if(FREE){stat().ads[kind+'_free']=(stat().ads[kind+'_free']||0)+1;persist();if(cb)cb();return}
+  GM.ad={kind,cb,prev:GM.state,t:0,sim:false};GM.state='ad';
+  stat().ads[kind+'_show']=(stat().ads[kind+'_show']||0)+1;persist();
+  if(PF.rewardedAd){
+    // 回调：true 看完 / false 没看完 / null 平台没广告→模拟广告页 / 'noad' 平台拉不到广告且不允许发奖励
+    try{PF.rewardedAd(kind,ok=>{if(!GM.ad)return;if(ok===null)GM.ad.sim=true;else if(ok==='noad')closeAd(false,true);else closeAd(ok)});return}catch(e){}
+  }
+  GM.ad.sim=true;
+}
+function happy(){try{PF.happy&&PF.happy()}catch(e){}}
+function closeAd(ok,noad){
+  const a=GM.ad;if(!a)return;GM.ad=null;GM.state=a.prev;
+  if(ok)stat().ads[a.kind]=(stat().ads[a.kind]||0)+1;else stat().adSkip++;persist();
+  if(noad){toast(tr('暂时没有广告，请稍后再试','No ad available right now, try again later'));return}
+  if(ok&&a.cb)a.cb();else if(!ok)toast(BETA||a.sim?tr('已取消，没有领取奖励','Cancelled, no reward'):tr('没看完广告，不能领取奖励哦','Watch the full ad to get the reward'));
+}
+
+/* ================= 内测数据 ================= */
+function feedbackText(){
+  const s=stat(),a=s.ads,f=k=>(a[k]||0)+'/'+(a[k+'_show']||0);
+  return ['【糖葫芦分分乐 内测数据 '+VER+' '+(PF.name||'')+'】',
+    '首次游玩 '+(s.first||'-')+' · 共玩 '+s.days.length+' 天（'+s.days.slice(-7).join(' ')+'）',
+    '闯到第 '+save.lvl+' 关 · 过关 '+s.wins+' 次（每日挑战 '+s.dailyWins+'）· 重开 '+s.restarts+' · 走死 '+s.stuck,
+    '总时长 '+Math.round(s.sec/60)+' 分钟 · 总步数 '+s.moves,
+    '看广告(看完/打开)：翻倍 '+f('double')+' · 道具 '+f('prop')+' · 中途放弃 '+s.adSkip,
+    '道具使用 悔棋'+s.props.u+' 提示'+s.props.h+' 加签'+s.props.k+' · 剩余糖果 '+save.coins+' · 语言 '+(ZH?'中文':'英文')].join('\n');
+}
+
+/* ================= 画布界面组件 ================= */
+let UI=[],press=null;
+function rr(x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.arc(x+w-r,y+r,r,-Math.PI/2,0);
+  ctx.lineTo(x+w,y+h-r);ctx.arc(x+w-r,y+h-r,r,0,Math.PI/2);ctx.lineTo(x+r,y+h);ctx.arc(x+r,y+h-r,r,Math.PI/2,Math.PI);
+  ctx.lineTo(x,y+r);ctx.arc(x+r,y+r,r,Math.PI,Math.PI*1.5);ctx.closePath()}
+// 小窗口（电脑网页里的小画面）时把小号文字放大一些，保证看得清；KB 在 layout() 里算，手机上恒为 1
+let KB=1;
+const TS=z=>KB>1?z*(1+(KB-1)*Math.max(0,Math.min(1,(22-z)/8))):z;
+function label(s,x,y,size,col,wt,align,maxW){ctx.font=F(TS(size),wt);ctx.textAlign=align||'center';ctx.textBaseline='middle';ctx.fillStyle=col||'#fff';
+  if(KB>1&&!maxW){const av=align==='left'?W-x-6:align==='right'?x-6:2*Math.min(x,W-x)-8;if(av>20&&ctx.measureText(s).width>av)maxW=av} // 放大后不能伸出画面
+  if(maxW)ctx.fillText(s,x,y,maxW);else ctx.fillText(s,x,y)}
+function txt(s,x,y,size,col,alpha){
+  ctx.save();ctx.globalAlpha=alpha==null?1:Math.max(0,alpha);ctx.font=F(TS(size));
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.lineWidth=Math.max(3,size*0.18);ctx.strokeStyle='rgba(50,8,20,.85)';
+  const mw=W-16;ctx.strokeText(s,x,y,mw);ctx.fillStyle=col;ctx.fillText(s,x,y,mw);ctx.restore();
+}
+const STY={orange:['#ffb347','#ff7a3d','#b3471a'],blue:['#5fd3ff','#2a8fe6','#145a9c'],green:['#8ee88a','#35b56a','#1b7a40'],
+  prop:['#a8384c','#7a2233','#4a121f'],lock:['#6b5560','#54424b','#382a31']};
+function button(id,x,y,w,h,text,o){
+  o=o||{};const pr=press&&press.b.id===id&&press.inside,r=o.r!=null?o.r:h/2;
+  ctx.save();
+  if(o.ghost){
+    if(pr)ctx.translate(0,2);
+    rr(x,y,w,h,r);ctx.fillStyle=pr?'rgba(255,255,255,.26)':'rgba(255,255,255,.16)';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,255,255,.42)';ctx.stroke();
+  }else{
+    const c=STY[o.style||'orange'],d=pr?4:0;
+    rr(x,y+5,w,h,r);ctx.fillStyle=c[2];ctx.fill();
+    const g=ctx.createLinearGradient(0,y+d,0,y+d+h);g.addColorStop(0,c[0]);g.addColorStop(1,c[1]);
+    rr(x,y+d,w,h,r);ctx.fillStyle=g;ctx.fill();
+    if(o.border){ctx.lineWidth=2;ctx.strokeStyle='rgba(255,255,255,.35)';ctx.stroke()}
+    ctx.translate(0,d);
+  }
+  const cx=x+w/2,cy=y+h/2,fs=o.size||20;
+  if(o.icon){ctx.font=F(21,'normal');ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';ctx.fillText(o.icon,cx,cy-9);label(text,cx,cy+14,12,'#fff',null,null,w-8)}
+  else if(o.sub){label(text,cx,cy-8,fs,'#fff',null,null,w-16);label(o.sub,cx,cy+14,11.5,'rgba(255,255,255,.92)','normal',null,w-16)}
+  else label(text,cx,cy+1,fs,o.color||'#fff',null,null,w-14);
+  if(o.badge){ctx.font=F(12);const bw=Math.max(24,ctx.measureText(o.badge.t).width+12);
+    rr(x+w-bw+7,y-9,bw,24,12);ctx.fillStyle=o.badge.c;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke();
+    label(o.badge.t,x+w-bw/2+7,y+3,12,o.badge.tc||'#fff')}
+  ctx.restore();
+  UI.push({id,x,y,w,h,fn:o.fn});
+}
+function card(x,y,w,h){
+  ctx.save();ctx.fillStyle='rgba(0,0,0,.35)';rr(x,y+10,w,h,26);ctx.fill();
+  const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'#9a3044');g.addColorStop(1,'#561726');
+  rr(x,y,w,h,26);ctx.fillStyle=g;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='rgba(255,225,190,.45)';ctx.stroke();ctx.restore();
+}
+function dim(a){ctx.fillStyle='rgba(30,6,12,'+a+')';ctx.fillRect(-OX/S,-OY/S,SW/S,SH/S)}
+
+/* ================= 场景绘制 ================= */
+function drawBg(t){
+  const x0=-OX/S,y0=-OY/S,w0=SW/S,h0=SH/S;
+  const g=ctx.createLinearGradient(0,y0,0,y0+h0);g.addColorStop(0,'#8a2438');g.addColorStop(0.5,'#5a1628');g.addColorStop(1,'#2a0a16');
+  ctx.fillStyle=g;ctx.fillRect(x0,y0,w0,h0);
+  // 灯笼一样的暖色光斑
+  const cols=['255,190,90','255,120,90','255,220,150'];
+  for(const a of amb){if(a.y>H+40)continue;const x=a.x+Math.sin(t*0.5+a.ph)*10,al=0.07+0.04*Math.sin(t*1.1+a.ph);
+    const rg=ctx.createRadialGradient(x,a.y,1,x,a.y,a.r);rg.addColorStop(0,'rgba('+cols[a.c]+','+(al*2.2)+')');rg.addColorStop(1,'rgba('+cols[a.c]+',0)');
+    ctx.fillStyle=rg;ctx.beginPath();ctx.arc(x,a.y,a.r,0,Math.PI*2);ctx.fill()}
+}
+// 裹糖衣：整串做好后罩一层亮晶晶的糖壳
+function glaze(x,yb,k,t){
+  const y=yb-(CAP-1)*FS-25,h=(CAP-1)*FS+50;
+  ctx.save();ctx.globalAlpha=k;rr(x-25,y,50,h,25);
+  const g=ctx.createLinearGradient(x-25,0,x+25,0);g.addColorStop(0,'rgba(255,205,110,.5)');g.addColorStop(0.5,'rgba(255,170,60,.16)');g.addColorStop(1,'rgba(255,140,40,.45)');
+  ctx.fillStyle=g;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='rgba(255,236,180,.9)';ctx.stroke();
+  ctx.lineCap='round';ctx.lineWidth=4;ctx.strokeStyle='rgba(255,255,255,.55)';ctx.beginPath();ctx.moveTo(x-15,y+26);ctx.lineTo(x-15,y+h-40);ctx.stroke();
+  const sx=x+12+Math.sin(t*2+x)*3,sy=y+30+((t*30+x*3)%(h-60)),ss=3+2*Math.sin(t*5+x);
+  ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.moveTo(sx,sy-ss*2);ctx.lineTo(sx+ss*0.5,sy-ss*0.5);ctx.lineTo(sx+ss*2,sy);ctx.lineTo(sx+ss*0.5,sy+ss*0.5);ctx.lineTo(sx,sy+ss*2);ctx.lineTo(sx-ss*0.5,sy+ss*0.5);ctx.lineTo(sx-ss*2,sy);ctx.lineTo(sx-ss*0.5,sy-ss*0.5);ctx.closePath();ctx.fill();
+  ctx.restore();
+}
+function drawBoard(t){
+  const g=geo(),fz=Math.min(40,g.sw-10),flying=[];
+  // 草靶子（底座）
+  for(let r=0;r<g.rows;r++){const cnt=r===0?g.per:g.n-g.per,p=stickXY(r===0?0:g.per,g),w=cnt*g.sw+10,y=p.yb+30;
+    ctx.save();rr(W/2-w/2,y+4,w,16,8);ctx.fillStyle='rgba(0,0,0,.3)';ctx.fill();
+    const bg=ctx.createLinearGradient(0,y,0,y+16);bg.addColorStop(0,'#e6c27a');bg.addColorStop(1,'#a8773a');rr(W/2-w/2,y,w,16,8);ctx.fillStyle=bg;ctx.fill();ctx.restore()}
+  for(let i=0;i<g.n;i++){
+    const p=stickXY(i,g),s=GM.sticks[i],done=stickDone(i);
+    let nx=0;if(GM.nudge.i===i&&GM.nudge.t>0)nx=Math.sin(GM.nudge.t*50)*5*(GM.nudge.t/0.25);
+    const x=p.x+nx;
+    // 竹签
+    ctx.save();ctx.lineCap='round';ctx.lineWidth=5;ctx.strokeStyle=GM.sel===i?'#fff3c4':'#e8c98a';ctx.beginPath();ctx.moveTo(x,p.top);ctx.lineTo(x,p.yb+34);ctx.stroke();
+    ctx.lineWidth=1.5;ctx.strokeStyle='rgba(120,80,30,.5)';ctx.beginPath();ctx.moveTo(x+1.5,p.top+3);ctx.lineTo(x+1.5,p.yb+32);ctx.stroke();ctx.restore();
+    if(GM.hint&&(GM.hint.a===i||GM.hint.b===i)){const k=0.5+0.5*Math.sin(t*7);ctx.save();rr(x-g.sw/2+3,p.top-10,g.sw-6,p.yb+30-p.top+10,16);
+      ctx.lineWidth=3;ctx.strokeStyle='rgba(255,227,110,'+(0.45+0.5*k)+')';ctx.stroke();ctx.fillStyle='rgba(255,227,110,'+(0.06+0.08*k)+')';ctx.fill();ctx.restore();
+      txt(GM.hint.a===i?tr('从这','From'):tr('到这','To'),x,p.top-22-k*4,13,'#ffe36e')}
+    for(let k=0;k<s.length;k++){const f=s[k];if(f.at<0&&f.enter)continue;f.enter=false;const q=fruitPos(i,k,p,t);if(f.at<1){flying.push([f,q]);continue}drawFruit(f,q.x+nx,q.y,fz)}
+    if(done){const dt=GM.doneT[i]?t-GM.doneT[i]:1;glaze(x,p.yb,Math.max(0,Math.min(1,dt/0.35)),t)}
+  }
+  for(const fq of flying)drawFruit(fq[0],fq[1].x,fq[1].y,fz*(1+0.12*Math.sin(Math.PI*fq[1].a)));
+  // 新手引导：手指指着该点的那一串
+  if(GM.tutHint&&GM.state==='play'&&!GM.winT){
+    const i=GM.sel===GM.tutHint.a?GM.tutHint.b:GM.tutHint.a,p=stickXY(i,g),k=(t*1.2)%1;
+    txt(GM.sel<0?tr('点一下这串，拿起最上面的果子','Tap this skewer to pick up the top fruit'):tr('再点这串，把果子放过去','Now tap here to drop it'),W/2,g.y0-4,ZH?19:16,'#fff');
+    txt(tr('每串都是同一种果子就过关','Make every skewer one kind of fruit'),W/2,g.y0+20,14,'#ffe36e');
+    drawEmo('👆',p.x+6,p.yb+62+Math.sin(k*Math.PI)*10,40);
+  }
+}
+function drawFruit(f,x,y,z){
+  if(f.h){ctx.save();ctx.beginPath();ctx.arc(x,y,z*0.46,0,Math.PI*2);const g=ctx.createRadialGradient(x-5,y-6,2,x,y,z*0.46);g.addColorStop(0,'#8a6a78');g.addColorStop(1,'#4a2c3a');ctx.fillStyle=g;ctx.fill();
+    ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,255,255,.3)';ctx.stroke();ctx.restore();label('?',x,y+1,18,'rgba(255,255,255,.75)');return}
+  drawEmo(FRUITS[f.t].e,x,y,z);
+}
+// 电脑宽屏：两侧空白处画出边界、果子图鉴（左）和玩法 / 本关数据（右）。手机竖屏两侧没有空位，不显示
+function sidePanel(x,y,w,h,title){ctx.save();rr(x,y,w,h,18);ctx.fillStyle='rgba(50,10,22,.6)';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,225,190,.28)';ctx.stroke();ctx.restore();
+  label(title,x+w/2,y+23,15,'#ffe36e',null,null,w-20)}
+function mmss(s){s=Math.floor(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function drawSides(){
+  const MG=OX/S,y0=-OY/S,h0=SH/S;if(MG<60)return;
+  ctx.fillStyle='rgba(30,6,12,.45)';ctx.fillRect(-MG,y0,MG,h0);ctx.fillRect(W,y0,MG,h0);
+  ctx.fillStyle='rgba(255,225,190,.3)';ctx.fillRect(-3,y0,3,h0);ctx.fillRect(W,y0,3,h0);
+  if(MG<215)return;
+  const pw=184,py=86,ph=H-92-py,rh=(ph-46)/FRUITS.length,have=levelSpec(Math.max(GM.lvl,save.lvl+1)).colors;
+  let x=-pw-24;
+  sidePanel(x,py,pw,ph,tr('果子图鉴 ','Fruits ')+have+'/'+FRUITS.length);
+  FRUITS.forEach((f,i)=>{const cy=py+42+rh*(i+0.5),known=i<have;
+    if(known)drawEmo(f.e,x+34,cy,Math.min(30,rh-8));else{ctx.beginPath();ctx.arc(x+34,cy,12,0,Math.PI*2);ctx.fillStyle='rgba(0,0,0,.35)';ctx.fill();label('?',x+34,cy+1,13,'rgba(255,255,255,.4)')}
+    label(known?fruitName(f):'? ? ?',x+62,cy+1,13,known?'#fff':'rgba(255,255,255,.45)',known?null:'normal','left',pw-72)});
+  x=W+24;
+  const tips=[tr('点一串拿起，再点另一串放下','Tap a skewer, then tap another'),tr('只能放在同种果子上或空签上','Drop only on the same fruit or empty'),tr('每串都是同一种就过关','One kind per skewer wins')];
+  if(PF.desktop)tips.push(tr('Z 悔棋 · H 提示 · R 重来','Z undo · H hint · R restart'),tr('Esc / P：暂停','Esc / P: pause'));
+  const tg=Math.round(26*KB),th=46+tips.length*tg+8;
+  sidePanel(x,py,pw,th,tr('玩法','How to play'));
+  tips.forEach((s,i)=>label(s,x+14,py+54+i*tg,12.5,'#fff','normal','left',pw-28));
+  const rows=[[tr('步数','Moves'),String(GM.moves)],[tr('用时','Time'),mmss(GM.t)],[tr('悔棋','Undos'),String(GM.usedU)],[tr('糖果','Candy'),'🍬 '+save.coins]];
+  const sy=py+th+14,sh=46+rows.length*30+8;
+  sidePanel(x,sy,pw,sh,GM.mode==='daily'?tr('每日挑战','Daily Challenge'):tr('第 '+GM.lvl+' 关','Level '+GM.lvl));
+  rows.forEach((r,i)=>{const cy=sy+56+i*30;label(r[0],x+14,cy,12.5,'rgba(255,255,255,.8)','normal','left',pw/2-10);label(r[1],x+pw-14,cy,13.5,'#fff',null,'right',pw/2-10)});
+}
+function drawFx(){
+  for(const p of parts){const k=p.life/p.max;ctx.globalAlpha=Math.max(0,1-k);
+    if(p.ring){ctx.beginPath();ctx.arc(p.x,p.y,p.size*(0.4+k*0.8),0,Math.PI*2);ctx.lineWidth=5*(1-k)+1;ctx.strokeStyle=p.col;ctx.stroke()}
+    else{ctx.beginPath();ctx.arc(p.x,p.y,p.size*(1-k*0.6),0,Math.PI*2);ctx.fillStyle=p.col;ctx.fill()}}
+  ctx.globalAlpha=1;
+  for(const f of texts){const k=f.life/f.max;
+    if(f.big){const s=k<0.12?0.4+k/0.12*0.75:k<0.2?1.15-(k-0.12)*1.9:1;txt(f.str,f.x,f.y-k*10,f.size*s,f.col,k>0.8?(1-k)*5:1)}
+    else txt(f.str,f.x,f.y-k*46,f.size,f.col,1-k*k)}
+}
+function drawHud(){
+  button('pause',12,14,42,42,'⏸',{ghost:true,size:17,fn:pause});
+  const sp=GM.spec;
+  txt(GM.mode==='daily'?tr('每日挑战','Daily Challenge'):tr('第 '+GM.lvl+' 关','Level '+GM.lvl),W/2,30,26,'#fff');
+  txt((sp.hidden?tr('盲盒关 · ','Mystery · '):'')+tr(GM.moves+' 步',GM.moves+' moves'),W/2,58,12.5,'#ffe9c4');
+  const s='🍬 '+save.coins;ctx.font=F(15);const sw=Math.max(64,ctx.measureText(s).width+26);
+  ctx.save();rr(W-12-sw,16,sw,36,18);ctx.fillStyle='rgba(50,10,22,.55)';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,255,255,.25)';ctx.stroke();ctx.restore();
+  label(s,W-12-sw/2,35,15,'#fff');
+}
+function drawProps(){
+  const g=ctx.createLinearGradient(0,H-80,0,H);g.addColorStop(0,'rgba(20,4,10,0)');g.addColorStop(0.45,'rgba(20,4,10,.8)');
+  ctx.fillStyle=g;ctx.fillRect(-OX/S,H-80,SW/S,80+OY/S+SH/S);
+  const L=[['u','↩️',tr('悔棋','Undo')],['h','💡',tr('提示','Hint')],['k','➕',tr('加一根签','+Skewer')]],bw=84,gap=12,n=4,x0=(W-(bw*n+gap*(n-1)))/2;
+  L.forEach((it,i)=>{const p=it[0],c=save.props[p];
+    const badge=c>0?{t:String(c),c:'#ff5d6c'}:save.coins>=PRICE[p]?{t:'🍬'+PRICE[p],c:'#ffb02e',tc:'#5a3200'}:{t:FREE?'🍬'+PRICE[p]:'📺',c:FREE?'#9aa7b5':'#ffb02e'};
+    button('prop'+p,x0+i*(bw+gap),H-68,bw,52,it[2],{icon:it[1],r:16,style:p==='k'&&GM.extra?'lock':'prop',border:true,badge:p==='k'&&GM.extra?null:badge,fn:()=>useProp(p)});
+  });
+  button('propR',x0+3*(bw+gap),H-68,bw,52,tr('重来','Restart'),{icon:'🔄',r:16,style:'prop',border:true,fn:restart});
+}
+// 主页上那串晃来晃去的糖葫芦
+function menuSkewer(x,y,t){
+  ctx.save();ctx.translate(x,y);ctx.rotate(-0.5+Math.sin(t*1.8)*0.06);
+  ctx.lineCap='round';ctx.lineWidth=6;ctx.strokeStyle='#e8c98a';ctx.beginPath();ctx.moveTo(0,-112);ctx.lineTo(0,96);ctx.stroke();
+  for(let i=0;i<4;i++){const cy=-84+i*40;drawEmo(FRUITS[[0,1,2,3][i]].e,0,cy,44,0.5)}
+  rr(-27,-110,54,176,27);const g=ctx.createLinearGradient(-27,0,27,0);g.addColorStop(0,'rgba(255,205,110,.45)');g.addColorStop(0.5,'rgba(255,170,60,.1)');g.addColorStop(1,'rgba(255,140,40,.4)');
+  ctx.fillStyle=g;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='rgba(255,236,180,.85)';ctx.stroke();
+  ctx.lineWidth=4;ctx.strokeStyle='rgba(255,255,255,.5)';ctx.beginPath();ctx.moveTo(-16,-84);ctx.lineTo(-16,30);ctx.stroke();
+  ctx.restore();
+}
+function drawMenu(t){
+  const top=Math.max(10,(H-640)/2);
+  menuSkewer(W/2,top+150,t);
+  const title=tr('糖葫芦分分乐','Candy Skewers');
+  ctx.save();ctx.font=F(ZH?50:46,'900');ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle='rgba(40,5,15,.75)';ctx.fillText(title,W/2,top+294+4,W-24);
+  const tg=ctx.createLinearGradient(0,top+270,0,top+320);tg.addColorStop(0,'#fff');tg.addColorStop(0.55,'#ffe9a8');tg.addColorStop(1,'#ffb347');
+  ctx.fillStyle=tg;ctx.fillText(title,W/2,top+294,W-24);ctx.restore();
+  label(tr('挪一挪 · 分分类 · 串成糖葫芦！','Sort the fruit · Make candy skewers!'),W/2,top+336,15,'#fff');
+  button('mLang',12,14,64,34,ZH?'EN':'中文',{ghost:true,size:14,fn:()=>{save.lang=ZH?'en':'zh';persist();applyLang()}});
+  {const gi=giftInfo();if(!gi.claimed)button('mGift',W-124,14,112,34,'🎁 🍬+'+gi.amt,{style:'green',size:15,fn:claimGift});
+    else label(tr('明天礼包 🍬+','Tomorrow 🍬+')+gi.amt,W-14,31,12,'rgba(255,255,255,.75)','normal','right')}
+  label('🍬 '+save.coins,W/2,31,15,'#ffe9c4');
+  const bx=(W-260)/2,nl=save.lvl+1,sp=levelSpec(nl);
+  button('mPlay',bx,top+364,260,62,tr('开始 · 第 '+nl+' 关','Play · Level '+nl),{size:22,sub:sp.first?tr('有新果子！','A new fruit appears!'):sp.hidden?tr('盲盒关','Mystery level'):tr(sp.colors+' 种果子',sp.colors+' kinds of fruit'),fn:()=>startGame('level',nl)});
+  const dd=save.daily.d===todayStr()&&save.daily.done;
+  button('mDaily',bx,top+440,260,56,tr('每日挑战','Daily Challenge'),{style:'blue',sub:dd?tr('今天已完成 ✓ 明天再来','Done today ✓ Back tomorrow'):tr('全世界同一题 · 过关 🍬+30','Same puzzle for all · 🍬+30'),fn:()=>startGame('daily')});
+  const dy=top+516,have=sp.colors;ctx.save();rr(W/2-196,dy,392,46,18);ctx.fillStyle='rgba(50,10,22,.55)';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,255,255,.2)';ctx.stroke();ctx.restore();
+  FRUITS.forEach((f,i)=>{const x=W/2-170.5+i*31;
+    if(i<have)drawEmo(f.e,x,dy+23,22);
+    else{ctx.beginPath();ctx.arc(x,dy+23,11,0,Math.PI*2);ctx.fillStyle='rgba(0,0,0,.35)';ctx.fill();label('?',x,dy+24,12,'rgba(255,255,255,.4)')}});
+  label(tr('果子图鉴 ','Fruits ')+have+'/'+FRUITS.length+tr(' · 关卡越往后果子越多',' · more fruit in later levels'),W/2,dy+64,12,'rgba(255,255,255,.8)','normal');
+  if(BETA)button('mFeedback',(W-200)/2,dy+84,200,40,tr('📋 复制内测数据','📋 Copy beta data'),{ghost:true,size:15,fn:()=>{PF.copy(feedbackText(),()=>toast(tr('已复制！请粘贴发给开发者，谢谢 🙏','Copied! Please paste it to the developer. Thanks 🙏')))}});
+  label(VER+(BETA?tr(' 内测版',' beta'):''),W-12,H-12,11,'rgba(255,255,255,.5)','normal','right');
+}
+function drawPause(){
+  dim(0.6);const ch=330,y=(H-ch)/2,x=(W-330)/2,bx=(W-250)/2;
+  card(x,y,330,ch);label(tr('暂停','Paused'),W/2,y+40,30,'#fff','900');
+  button('pResume',bx,y+72,250,52,tr('继续游戏','Resume'),{fn:resume});
+  button('pRestart',bx,y+136,250,52,tr('重来这一关','Restart level'),{style:'blue',fn:restart});
+  button('pMute',bx,y+202,250,42,save.mute?tr('🔇 音效：关','🔇 Sound: off'):tr('🔊 音效：开','🔊 Sound: on'),{ghost:true,size:16,fn:()=>{save.mute=!save.mute;persist()}});
+  button('pHome',bx,y+256,250,42,tr('返回主页','Main menu'),{ghost:true,size:16,fn:goMenu});
+}
+function drawEnd(){
+  const E=GM.end;dim(0.6);
+  const btns=[];
+  if(E.next)btns.push(['eNext',tr('下一关 ▶','Next level ▶'),{fn:()=>startGame('level',GM.lvl+1)}]);
+  if(E.dbl)btns.push(['eDouble',adLab(tr('📺 看广告 · 糖果翻倍（+'+E.earn+'）','📺 Watch ad · 2× candy (+'+E.earn+')')),{ghost:true,size:15,fn:()=>showAd('double',()=>{save.coins+=E.earn;E.earn*=2;E.dbl=false;persist();toast(tr('获得 🍬'+E.earn/2+'！','Got 🍬'+E.earn/2+'!'))})}]);
+  btns.push(['eShare',tr('📣 分享战绩','📣 Share result'),{ghost:true,size:16,fn:()=>{const s=shareInfo();PF.share(s,()=>toast(tr('战绩已复制，快去发给好友吧！','Copied! Send it to your friends!')))}}]);
+  btns.push(['eHome',tr('返回主页','Main menu'),{ghost:true,size:16,fn:goMenu}]);
+  let bh=0;btns.forEach(b=>bh+=(b[2].ghost?42:52)+10);
+  const head=178,ch=head+bh+12,x=(W-330)/2,y=Math.max(8,(H-ch)/2);
+  card(x,y,330,ch);let cy=y+40;
+  label(E.title,W/2,cy,30,'#fff','900');cy+=32;
+  label(GM.mode==='daily'?tr('每日挑战','Daily Challenge'):tr('第 '+GM.lvl+' 关','Level '+GM.lvl),W/2,cy,14,'rgba(255,255,255,.85)','normal');cy+=26;
+  const cols=[[String(E.moves),tr('步数','Moves')],[mmss(E.sec),tr('用时','Time')],['+'+E.earn,tr('🍬 糖果','🍬 Candy')]];
+  cols.forEach((c,i)=>{const cx=x+55+i*110;label(c[0],cx,cy+12,24,'#fff');label(c[1],cx,cy+40,13,'rgba(255,255,255,.9)','normal')});
+  cy+=70;
+  btns.forEach(b=>{const h=b[2].ghost?42:52;button(b[0],(W-250)/2,cy,250,h,b[1],b[2]);cy+=h+10});
+}
+function drawAd(){
+  const a=GM.ad;ctx.fillStyle='rgba(0,0,0,.88)';ctx.fillRect(-OX/S,-OY/S,SW/S,SH/S);
+  if(!a.sim){label(tr('广告加载中…','Loading ad…'),W/2,H/2,16,'rgba(255,255,255,.8)','normal');return}
+  const left=Math.max(0,AD_WAIT-a.t),cy=H*0.36;
+  label(BETA?tr('— 广告位 —','— Ad slot —'):tr('— 福利 —','— Bonus —'),W/2,cy-90,13,'rgba(255,255,255,.6)','normal');
+  ctx.beginPath();ctx.arc(W/2,cy,52,0,Math.PI*2);ctx.lineWidth=6;ctx.strokeStyle='rgba(255,255,255,.25)';ctx.stroke();
+  ctx.beginPath();ctx.arc(W/2,cy,52,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,a.t/AD_WAIT));ctx.strokeStyle='#ffb347';ctx.stroke();
+  label(left>0?String(Math.ceil(left)):'✓',W/2,cy+2,44,'#fff','900');
+  if(BETA){
+    label(tr('内测期间免费','Free during beta'),W/2,cy+88,16,'#fff');
+    label(tr('正式版这里会播放约 15 秒的视频广告','The full game shows a ~15s video ad here'),W/2,cy+116,14,'rgba(255,255,255,.85)','normal');
+    label(tr('看完即可领取奖励','Watch it to claim the reward'),W/2,cy+138,14,'rgba(255,255,255,.85)','normal');
+  }else label(tr('本次免费领取奖励','This reward is free'),W/2,cy+100,16,'#fff'); // 正式版：真广告暂时拉不到时的兜底
+  ctx.save();if(left>0)ctx.globalAlpha=0.4;
+  button('adOk',(W-250)/2,cy+176,250,52,tr('领取奖励','Claim reward'),{fn:()=>{if(GM.ad&&GM.ad.t>=AD_WAIT)closeAd(true)}});ctx.restore();
+  button('adNo',(W-160)/2,cy+244,160,42,tr('不要了','No thanks'),{ghost:true,size:16,fn:()=>closeAd(false)});
+}
+function drawToast(dt){
+  const T=GM.toast;if(!T)return;T.t+=dt;if(T.t>2.2){GM.toast=null;return}
+  const lines=T.s.split('\n'),a=T.t<0.2?T.t/0.2:T.t>1.9?(2.2-T.t)/0.3:1;
+  ctx.font=F(15,'normal');let mw=0;lines.forEach(l=>mw=Math.max(mw,ctx.measureText(l).width));
+  const w=Math.min(396,mw+36),h=lines.length*22+18,y=H-150-h;
+  ctx.save();ctx.globalAlpha=a;rr((W-w)/2,y,w,h,18);ctx.fillStyle='rgba(0,0,0,.8)';ctx.fill();
+  lines.forEach((l,i)=>label(l,W/2,y+20+i*22,15,'#fff','normal',null,w-20));ctx.restore();
+}
+
+/* ================= 暂停 / 返回 ================= */
+function pause(){if(GM.state!=='play')return;GM.state='pause';GM.sel=-1}
+function resume(){if(GM.state==='pause')GM.state='play'}
+function back(){ // 安卓返回键：返回 true 表示已处理
+  if(GM.state==='ad'){closeAd(false);return true}
+  if(GM.state==='play'){pause();return true}
+  if(GM.state==='pause'||GM.state==='end'){goMenu();return true}
+  return false;
+}
+
+/* ================= 输入 ================= */
+const toL=(x,y)=>({x:(x-OX)/S,y:(y-OY)/S});
+const inR=(b,p)=>p.x>=b.x-4&&p.x<=b.x+b.w+4&&p.y>=b.y-4&&p.y<=b.y+b.h+8;
+let touchId=null;
+function hitUI(p){for(let i=UI.length-1;i>=0;i--)if(inR(UI[i],p))return UI[i];return null}
+function hitStick(p){const g=geo();for(let i=0;i<g.n;i++){const q=stickXY(i,g);if(Math.abs(p.x-q.x)<=g.sw/2&&p.y>=q.top-34&&p.y<=q.yb+48)return i}return -1}
+PF.onTouch({
+  start(id,x,y){
+    ac();if(touchId!==null)return;touchId=id;
+    const p=toL(x,y),b=hitUI(p);
+    if(b){press={b,inside:true};return}
+    if(GM.state!=='play')return;
+    const i=hitStick(p);if(i>=0)tapStick(i);else if(GM.sel>=0){GM.sel=-1;sClick()}
+  },
+  move(id,x,y){if(id!==touchId)return;if(press)press.inside=inR(press.b,toL(x,y))},
+  end(id,x,y){
+    if(id!==touchId)return;touchId=null;const p=toL(x,y);
+    if(press){const b=press.b;press=null;if(inR(b,p)&&b.fn){sClick();b.fn()}}
+  },
+  cancel(id){if(id!==touchId)return;touchId=null;press=null},
+  cmd(k){ // 键盘
+    if(k==='pause'){if(GM.state==='play')pause();else if(GM.state==='pause')resume()}
+    else if(k==='undo')useProp('u');else if(k==='hint')useProp('h');else if(k==='restart'&&GM.state==='play')restart();
+  }
+});
+
+/* ================= 主循环 ================= */
+let last=0;
+function update(dt){
+  for(const a of amb){a.y-=a.v*dt;if(a.y<-50){a.y=H+50;a.x=Math.random()*W}}
+  for(const p of parts){p.life+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=160*dt;p.vx*=0.97;p.vy*=0.97}
+  parts=parts.filter(p=>p.life<p.max);if(parts.length>400)parts.splice(0,parts.length-400);
+  for(const f of texts)f.life+=dt;texts=texts.filter(f=>f.life<f.max);
+  if(GM.state==='ad'&&GM.ad)GM.ad.t+=dt;
+  if(GM.nudge.t>0)GM.nudge.t-=dt;
+  for(const s of GM.sticks)for(const f of s)if(f.at<1)f.at=Math.min(1,f.at+dt/0.22);
+  if(GM.state==='play'){
+    const s0=stat().sec;stat().sec+=dt;if(Math.floor(s0/15)!==Math.floor(stat().sec/15))persist();
+    if(GM.winT){GM.winT+=dt;if(GM.winT>0.95)finish()}else GM.t+=dt;
+  }
+}
+function draw(t,dt){
+  UI=[];
+  ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.fillStyle='#3a1420';ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.setTransform(DPR*S,0,0,DPR*S,DPR*OX,DPR*OY);
+  drawBg(t);
+  const st=GM.state,inGame=st==='play'||st==='pause'||st==='end'||(st==='ad'&&GM.ad&&GM.ad.prev!=='menu');
+  if(inGame){drawBoard(t);drawFx();drawSides();drawHud();if(st!=='end'&&!(st==='ad'&&GM.ad.prev==='end'))drawProps()}
+  if(st==='menu'){drawMenu(t);drawFx()}
+  else if(st==='pause')drawPause();
+  else if(st==='end'){drawEnd();drawFx()}
+  else if(st==='ad'){if(GM.ad.prev==='end')drawEnd();UI=[];drawAd()}
+  drawToast(dt);
+}
+function frame(){
+  PF.raf(frame);
+  const t=PF.now()/1000;const dt=Math.min(0.05,Math.max(0,t-last)||0);last=t;
+  try{update(dt);draw(t,dt)}catch(e){if(!frame.err){frame.err=1;console.error(e)}}
+}
+
+/* ================= 启动 ================= */
+layout();initAmb();goMenu();
+// 平台要求新玩家直接进入游戏（PF.directPlay）：第一次打开跳过主页，直接开第 1 关
+if(PF.directPlay&&FRESH)startGame('level',1);
+if(PF.onResize)PF.onResize(layout);
+if(PF.onHide)PF.onHide(pause);
+PF.raf(frame);
+// 自动化测试 / 录视频用：按求解器走一步（走死了就重来）
+function botMove(){if(GM.state!=='play'||GM.winT)return null;const s=solve(ints(),80000);if(!s||!s.length){restart();return null}return s[0]}
+function botStep(){const m=botMove();if(!m)return false;GM.sel=-1;tapStick(m[0]);tapStick(m[1]);return true}
+return {back,pause,
+  state:()=>GM.state, // 给平台外壳判断是否在游戏中
+  // 以下仅供自动化测试
+  dbg:{GM,startGame,finish,useProp,showAd,closeAd,feedbackText,goMenu,shareInfo,botMove,botStep,restart,
+    stickCenter:i=>{const p=stickXY(i);return{x:p.x,y:p.yb-FS*1.5}},
+    getSave:()=>save,ui:()=>UI,tick:dt=>{update(dt||0.016);draw(PF.now()/1000,dt||0.016)},toScreen:(x,y)=>({x:x*S+OX,y:y*S+OY}),layout:()=>({H,S,OX,OY,SW,SH})}};
+}
+
+return {boot,VER,core:{CAP,FRUITS,levelSpec,dailySpec,deal,genLevel,solve,canMove,doMove,isDone,hasMove}};
+})();
+if(typeof module!=='undefined'&&module.exports)module.exports=TH;

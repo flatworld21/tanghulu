@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#3a1420">
+<meta name="format-detection" content="telephone=no">
+<meta name="description" content="把果子分好类，串成糖葫芦！">
+<title>糖葫芦分分乐</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#3a1420;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#cv{position:fixed;left:0;top:0;display:block;touch-action:none}
+#sa{position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;
+  padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+</style>
+</head>
+<body>
+<div id="sa"></div>
+<!--__PORTAL__-->
+<canvas id="cv"></canvas>
+<script>
+/*__GAME__*/
+</script>
+<script>
+/* 网页 / 安卓 App(WebView) 平台适配 */
+(function(){
+  var cv=document.getElementById('cv'),sa=document.getElementById('sa');
+  var isApp=/JXApp/.test(navigator.userAgent);
+  function fallbackCopy(t){try{var ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,99999);var r=document.execCommand('copy');ta.remove();return r}catch(e){return false}}
+  function copy(t,ok){
+    if(isApp&&window.JXNative&&JXNative.copy){JXNative.copy(t);ok&&ok();return}
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(function(){ok&&ok()},function(){if(fallbackCopy(t))ok&&ok();else alert(t)});
+    else if(fallbackCopy(t))ok&&ok();else alert(t);
+  }
+  function start(){
+  window.__JXGAME=TH.boot(Object.assign({
+    name:isApp?'app':'web',
+    lang:(location.search.match(/[?&]lang=(\w+)/)||[])[1]||navigator.language||'zh',
+    onLang:function(zh){document.title=zh?'糖葫芦分分乐':'Candy Skewers';document.documentElement.lang=zh?'zh-CN':'en'},
+    canvas:cv,
+    desktop:!!(window.matchMedia&&matchMedia('(hover:hover) and (pointer:fine)').matches),
+    font:'-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif',
+    createCanvas:function(){return document.createElement('canvas')},
+    size:function(){
+      var cs=getComputedStyle(sa),w=window.innerWidth,h=window.innerHeight;
+      cv.style.width=w+'px';cv.style.height=h+'px';
+      var ins=window.__jxInsets||{top:0,bottom:0}; // 安卓 App 由原生层传入
+      return{w:w,h:h,dpr:Math.min(window.devicePixelRatio||1,3),
+        st:Math.max(parseFloat(cs.paddingTop)||0,ins.top),sb:Math.max(parseFloat(cs.paddingBottom)||0,ins.bottom)};
+    },
+    onResize:function(fn){window.addEventListener('resize',fn)},
+    load:function(k){try{return localStorage.getItem(k)}catch(e){return null}},
+    save:function(k,v){try{localStorage.setItem(k,v)}catch(e){}},
+    audio:function(){var A=window.AudioContext||window.webkitAudioContext;return A?new A():null},
+    vibrate:function(ms){if(isApp&&window.JXNative&&JXNative.vibrate){JXNative.vibrate(ms);return}if(navigator.vibrate)navigator.vibrate(ms)},
+    share:function(s,copied){
+      if(isApp&&window.JXNative&&JXNative.share){JXNative.share(s.text);return}
+      if(navigator.share){navigator.share({title:document.title,text:s.text,url:location.href}).catch(function(){});return}
+      copy(s.text+'\n'+location.href,copied);
+    },
+    copy:copy,
+    rewardedAd:null,
+    onHide:function(fn){document.addEventListener('visibilitychange',function(){if(document.hidden)fn()})},
+    raf:function(f){requestAnimationFrame(f)},
+    now:function(){return performance.now()},
+    onTouch:function(h){
+      cv.addEventListener('pointerdown',function(e){e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}h.start(e.pointerId,e.clientX,e.clientY)});
+      cv.addEventListener('pointermove',function(e){h.move(e.pointerId,e.clientX,e.clientY)});
+      // 键盘：Esc / P 暂停或继续，Z 悔棋，H 提示，R 重来
+      window.addEventListener('keydown',function(e){if(e.repeat||!h.cmd||e.ctrlKey||e.metaKey||e.altKey)return;var k=(e.key||'').toLowerCase();if(k==='escape'||k==='p')h.cmd('pause');else if(k==='z')h.cmd('undo');else if(k==='h')h.cmd('hint');else if(k==='r')h.cmd('restart')});
+      cv.addEventListener('pointerup',function(e){h.end(e.pointerId,e.clientX,e.clientY)});
+      cv.addEventListener('pointercancel',function(e){h.cancel(e.pointerId)});
+      document.addEventListener('contextmenu',function(e){e.preventDefault()});
+    }
+  },window.__PORTAL_PF||{})); // 平台版（如 CrazyGames）可覆盖上面的设置
+  if(window.__PORTAL_AFTER)window.__PORTAL_AFTER(window.__JXGAME);
+  }
+  // 平台版可以先做准备（如等平台 SDK 读出云存档）再启动游戏
+  if(window.__PORTAL_READY)window.__PORTAL_READY(start);else start();
+  window.__jxBack=function(){return window.__JXGAME?window.__JXGAME.back():false}; // 安卓返回键
+  try{if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)&&window.top===window&&!isApp)navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}
+})();
+</script>
+</body>
+</html>

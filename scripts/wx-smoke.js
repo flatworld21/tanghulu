@@ -1,0 +1,93 @@
+// 微信小游戏版自动体检：node scripts/wx-smoke.js [步数=6000]
+// 不需要微信开发者工具。用假的 wx 接口在 Node 里直接运行 wxgame/game.js，
+// 让「猴子」随机点按钮、随机拖动，跑遍主页/游戏中/暂停/结算/广告页等界面，
+// 只要游戏代码抛错或出现异常数值就报失败。它检查的是「会不会崩」，画面好不好看仍要真机看。
+// 本文件在 sgame、kitchen、tanghulu 三个仓库里内容相同。
+const path = require('path');
+const ENTRY = path.join(__dirname, '..', 'wxgame', 'game.js');
+const STEPS = +process.argv[2] || 6000;
+
+function run(lang, phone, seed) {
+  let s = seed; const rnd = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const errors = [], calls = {}, store = {}, touch = {}; let rafQ = [], clock = 1.7e12, hideFn = null;
+  const count = k => { calls[k] = (calls[k] || 0) + 1; };
+  // 假画布：所有绘图调用都吞掉，只保证不抛错
+  const mkCtx = cv => { const st = { canvas: cv }; return new Proxy(st, {
+    get: (t, p) => p in t ? t[p] : p === 'measureText' ? (x => ({ width: String(x).length * 8 })) :
+      /^create.*Gradient$/.test(String(p)) ? (() => ({ addColorStop() { } })) : p === 'getImageData' ? (() => ({ data: [] })) : (() => { }),
+    set: (t, p, v) => { t[p] = v; return true; } }); };
+  const mkCanvas = () => { const cv = { width: 300, height: 150 }; let c = null; cv.getContext = () => c || (c = mkCtx(cv)); return cv; };
+  const base = {
+    getWindowInfo: () => ({ windowWidth: phone.w, windowHeight: phone.h, pixelRatio: 3, safeArea: { top: phone.top, bottom: phone.h - phone.bottom } }),
+    getSystemInfoSync: () => ({ windowWidth: phone.w, windowHeight: phone.h, pixelRatio: 3, language: lang, safeArea: { top: phone.top, bottom: phone.h - phone.bottom } }),
+    getAppBaseInfo: () => ({ language: lang }),
+    getMenuButtonBoundingClientRect: () => ({ bottom: phone.top + 36 }),
+    createCanvas: mkCanvas,
+    getStorageSync: k => store[k], setStorageSync: (k, v) => { if (typeof v !== 'string') errors.push('存档不是字符串'); store[k] = v; },
+    onTouchStart: f => touch.start = f, onTouchMove: f => touch.move = f, onTouchEnd: f => touch.end = f, onTouchCancel: f => touch.cancel = f,
+    onHide: f => hideFn = f,
+    setClipboardData: o => { count('copy'); rnd() < 0.5 ? o.success && o.success() : o.fail && o.fail(); },
+    createWebAudioContext: undefined, createRewardedVideoAd: undefined, onShareTimeline: () => { },
+  };
+  global.wx = new Proxy(base, { get: (t, p) => p in t ? t[p] : (() => { count(String(p)); }) });
+  global.GameGlobal = {}; global.requestAnimationFrame = f => { rafQ.push(f); };
+  const realNow = Date.now, realErr = console.error; Date.now = () => clock;
+  console.error = (...a) => errors.push(a.map(x => x && x.stack || String(x)).join(' ').slice(0, 600));
+  try {
+    delete require.cache[require.resolve(ENTRY)]; for (const k of Object.keys(require.cache)) if (k.includes(path.sep + 'wxgame' + path.sep)) delete require.cache[k];
+    require(ENTRY);
+    const game = GameGlobal.__JXGAME || GameGlobal.__KDGAME || GameGlobal.__THGAME, G = game.dbg, seen = {}, clicked = {};
+    const frames = n => { for (let i = 0; i < n; i++) { clock += 16; const q = rafQ; rafQ = []; q.forEach(f => f()); } };
+    const ev = (k, x, y) => touch[k]({ changedTouches: [{ identifier: 1, clientX: x, clientY: y }] });
+    frames(5);
+    for (let i = 0; i < STEPS && !errors.length; i++) {
+      frames(1 + Math.floor(rnd() * 25));
+      const st = game.state(); seen[st] = (seen[st] || 0) + 1;
+      const ui = G.ui(), r = rnd();
+      if (r < 0.02 && hideFn) hideFn();                       // 切到后台
+      else if (r < 0.04) { ev('start', rnd() * phone.w, rnd() * phone.h); frames(2); ev('cancel', 0, 0); } // 来电打断
+      else if (ui.length && r < (st === 'play' ? 0.12 : 0.8)) { // 点一个按钮
+        const b = ui[Math.floor(rnd() * ui.length)], p = G.toScreen(b.x + b.w / 2, b.y + b.h / 2);
+        clicked[b.id] = 1; ev('start', p.x, p.y); frames(2); ev('end', p.x, p.y);
+      } else if (G.stickCenter && r < 0.9) {                   // 糖葫芦分分乐：随机点一根签
+        const c = G.stickCenter(Math.floor(rnd() * G.GM.sticks.length)), p = G.toScreen(c.x, c.y); ev('start', p.x, p.y); frames(1); ev('end', p.x, p.y);
+      } else {                                                 // 随机拖动（弹弓 / 移动厨师）
+        const x = rnd() * phone.w, y = phone.h * (0.3 + rnd() * 0.6); ev('start', x, y);
+        const dx = (rnd() - 0.5) * 300, dy = rnd() * 220;
+        for (let k = 1; k <= 4; k++) { ev('move', x + dx * k / 4, y + dy * k / 4); frames(1); }
+        ev('end', x + dx, y + dy);
+      }
+      const sv = G.getSave(), bad = JSON.stringify(sv, (k, v) => typeof v === 'number' && !isFinite(v) ? '__BAD__' : v);
+      if (bad.includes('__BAD__')) errors.push('存档里出现异常数字：' + bad.slice(0, 300));
+    }
+    // 第二阶段：老老实实打到结算页，再把结算页上的按钮（复活/翻倍/分享/再来一局…）都点一遍，重复 6 轮
+    const tap = b => { const p = G.toScreen(b.x + b.w / 2, b.y + b.h / 2); clicked[b.id] = 1; ev('start', p.x, p.y); frames(2); ev('end', p.x, p.y); };
+    for (let round = 0; round < 6 && !errors.length; round++) {
+      if (game.state() === 'ad') G.closeAd(false);
+      G.goMenu(); frames(3); if (G.startRun) G.startRun(); else G.startGame(round % 2 ? 'level' : 'classic', 1 + round);
+      for (let k = 0; k < 4000 && G.GM.state !== 'end' && !errors.length; k++) {
+        frames(20);
+        if (game.state() === 'choice') { const ps = G.ui().filter(u => /^pick/.test(u.id)); tap(ps[Math.floor(rnd() * ps.length)]); }
+        else if (G.botStep) G.botStep(); // 糖葫芦分分乐：按求解器一步步走到过关
+        else if (!G.startRun && game.state() === 'play') { const x = phone.w / 2, y = phone.h * 0.6; ev('start', x, y); ev('move', x + (rnd() - 0.5) * 30, y + 40); frames(1); ev('end', x + (rnd() - 0.5) * 30, y + 40); } // 鲸喜泡泡：轻轻弹，很快堆满
+      }
+      if (G.GM.state !== 'end') { errors.push('第二阶段没能打到结算页，停在 ' + game.state()); break; }
+      seen.end = (seen.end || 0) + 1;
+      for (let k = 0; k < 40 && !errors.length; k++) { frames(1 + Math.floor(rnd() * 120)); const st = game.state(); seen[st] = (seen[st] || 0) + 1; const ui = G.ui(); if (ui.length) tap(ui[Math.floor(rnd() * ui.length)]); }
+    }
+    frames(30);
+    return { errors, seen, buttons: Object.keys(clicked).length, calls };
+  } catch (e) { errors.push(e.stack || String(e)); return { errors, seen: {}, buttons: 0, calls }; }
+  finally { Date.now = realNow; console.error = realErr; }
+}
+
+const PHONES = [{ n: 'iPhone 刘海屏', w: 390, h: 844, top: 47, bottom: 34 }, { n: '小屏安卓', w: 360, h: 640, top: 24, bottom: 0 }, { n: '平板', w: 768, h: 1024, top: 20, bottom: 0 }, { n: '电脑宽屏', w: 1366, h: 768, top: 0, bottom: 0 }];
+let fail = 0, i = 0;
+for (const lang of ['zh_CN', 'en']) for (const ph of PHONES) {
+  const r = run(lang, ph, 1000 + 77 * i++);
+  const ok = !r.errors.length; if (!ok) fail++;
+  console.log((ok ? '✔' : '✖') + ` ${lang} ${ph.n}  界面覆盖：${Object.keys(r.seen).join('/')}  点过 ${r.buttons} 种按钮  分享${r.calls.shareAppMessage || 0} 复制${r.calls.copy || 0} 震动${(r.calls.vibrateShort || 0) + (r.calls.vibrateLong || 0)}`);
+  r.errors.slice(0, 3).forEach(e => console.log('   ' + e));
+}
+console.log(fail ? `\n有 ${fail} 组没通过` : '\n全部通过');
+process.exit(fail ? 1 : 0);
