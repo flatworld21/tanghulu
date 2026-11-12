@@ -128,7 +128,7 @@ function levelSpec(n){
   const first=STEPS.some(s=>s[0]===n&&n>1); // 这一关第一次出现新果子
   return{n,colors,empty:n===1?1:2,hidden:n>=12&&n%4===0&&!first,first};
 }
-function dailySpec(dateNum,maxLvl){const base=levelSpec(Math.max(1,maxLvl)).colors;return{n:0,colors:Math.max(5,Math.min(12,base+1)),empty:2,hidden:dateNum%2===0,first:false,daily:true}}
+function dailySpec(dateNum){return{n:0,colors:7+dateNum%3,empty:2,hidden:dateNum%2===0,first:false,daily:true}}
 // 按规格发牌：随机打乱，要求有解、开局没有现成的整串
 function deal(spec,seed){
   for(let k=0;k<200;k++){
@@ -261,11 +261,13 @@ function stickXY(i,g){
   return{x:W/2+(k-(cnt-1)/2)*g.sw,yb,top:yb-(CAP-1)*FS-24,row,cnt};
 }
 const ints=()=>GM.sticks.map(s=>s.map(f=>f.t));
+// 顶上连着的同种、而且看得见的果子有几个（盲盒关里藏着的不算）
+function visRun(s){let n=0;if(!s.length)return 0;const t=s[s.length-1].t;for(let k=s.length-1;k>=0&&!s[k].h&&s[k].t===t;k--)n++;return n}
 const stickDone=i=>{const s=GM.sticks[i];return s.length===CAP&&s.every(f=>f.t===s[0].t)};
 // 果子现在画在哪（含被选中时抬起、飞行中的位置）
 function fruitPos(i,k,p,t){
   const s=GM.sticks[i],f=s[k];let x=p.x,y=p.yb-k*FS;
-  if(GM.sel===i&&!GM.winT){const run=topRun(s.map(o=>o.t));if(k>=s.length-run)y-=20+Math.sin(t*6)*3}
+  if(GM.sel===i&&!GM.winT){const run=visRun(s);if(k>=s.length-run)y-=20+Math.sin(t*6)*3}
   if(f.at<1){const a=Math.max(0,f.at),e=1-(1-a)*(1-a);return{x:f.fx+(x-f.fx)*e,y:f.fy+(y-f.fy)*e-Math.sin(Math.PI*a)*(f.arc||0),a}}
   return{x,y,a:1};
 }
@@ -282,7 +284,7 @@ function startGame(mode,lvl){
   GM.mode=mode;GM.lvl=mode==='daily'?0:Math.max(1,lvl||save.lvl+1);GM.state='play';GM.end=null;
   markDay();persist();
   const dn=parseInt(todayStr().replace(/-/g,''),10);
-  let spec=mode==='daily'?dailySpec(dn,save.lvl+1):levelSpec(GM.lvl),L=deal(spec,mode==='daily'?dn:GM.lvl);
+  let spec=mode==='daily'?dailySpec(dn):levelSpec(GM.lvl),L=deal(spec,mode==='daily'?dn:GM.lvl);
   while(!L&&spec.colors>2){spec=Object.assign({},spec,{colors:spec.colors-1});L=deal(spec,GM.lvl+7)} // 兜底：理论上用不到
   GM.spec=spec;GM.start=L.sticks.map(s=>s.slice());GM.extra=false;GM.paid=false;
   GM.usedU=0;GM.usedH=0;GM.moves=0;GM.t=0;
@@ -297,14 +299,14 @@ function resetBoard(){
   build(src,GM.spec.hidden);GM.sel=-1;GM.hist=[];GM.hint=null;GM.winT=0;GM.doneT={};GM.nudge={i:-1,t:0};
   refreshTut();
 }
-function restart(){if(GM.state!=='play'&&GM.state!=='pause')return;GM.state='play';stat().restarts++;resetBoard();toast(tr('重新开始这一关','Level restarted'))}
+function restart(){if(GM.state!=='play'&&GM.state!=='pause')return;if(GM.winT)return;GM.state='play';stat().restarts++;GM.moves=0;GM.t=0;GM.usedU=0;GM.usedH=0;resetBoard();toast(tr('重新开始这一关','Level restarted'))}
 function refreshTut(){GM.tutHint=null;if(!save.tut&&GM.mode==='level'&&GM.lvl===1){const s=solve(ints(),5000);if(s&&s.length)GM.tutHint={a:s[0][0],b:s[0][1]}}}
 
 // 把 a 顶上的同种果子挪到 b。成功返回 true
 function move(a,b){
   const st=ints();if(!canMove(st,a,b))return false;
   const g=geo(),t=PF.now()/1000,pa=stickXY(a,g),pb=stickXY(b,g),A=GM.sticks[a],B=GM.sticks[b];
-  const n=Math.min(topRun(st[a]),CAP-B.length),moved=[];
+  const n=Math.min(visRun(A),CAP-B.length),moved=[];
   for(let i=0;i<n;i++){const k=A.length-1,pos=fruitPos(a,k,pa,t),f=A.pop();f.fx=pos.x;f.fy=pos.y;f.at=-i*0.25;f.arc=34+Math.abs(pa.x-pb.x)*0.08+(pa.row!==pb.row?20:0);B.push(f);moved.push(f)}
   let rev=null;if(A.length&&A[A.length-1].h){rev=A[A.length-1];rev.h=false;ring(pa.x,pa.yb-(A.length-1)*FS,26,'#d9bfff')}
   GM.hist.push({a,b,n,rev});GM.moves++;stat().moves++;GM.hint=null;GM.sel=-1;sMove(n);vib(8);
@@ -341,7 +343,12 @@ function finish(){
   GM.end={title,earn,dbl:earn>0,moves:GM.moves,sec:Math.round(GM.t),next:GM.mode==='level',first};
 }
 function shareInfo(){
-  const n=save.lvl,row=FRUITS.slice(0,levelSpec(Math.max(1,n)).colors).map(f=>f.e).join('');
+  if(GM.mode==='daily'&&GM.end){const m=GM.end.moves;
+    if(!ZH)return{title:'I solved today\'s Candy Skewers daily challenge in '+m+' moves. Can you beat it?',text:'🍡 Candy Skewers\nDaily challenge solved in '+m+' moves\nCan you beat it?'};
+    return{title:'今天的糖葫芦每日挑战我用了 '+m+' 步，你能更少吗？',text:'🍡《糖葫芦分分乐》\n每日挑战用了 '+m+' 步\n你能更少吗？'}}
+  const n=GM.end&&GM.mode==='level'?GM.lvl:save.lvl;
+  if(n<1){const t=tr('来玩糖葫芦分分乐，把果子分到一根根签上！','Sort the fruits onto skewers in Candy Skewers!');return{title:t,text:'🍡 '+t}}
+  const row=FRUITS.slice(0,levelSpec(Math.max(1,n)).colors).map(f=>f.e).join('');
   if(!ZH)return{title:'I cleared level '+n+' in Candy Skewers. How far can you get?',text:'🍡 Candy Skewers\nCleared level '+n+(GM.end?' in '+GM.end.moves+' moves':'')+'\n'+row+'\nHow far can you get?'};
   return{title:'我在糖葫芦分分乐闯到第 '+n+' 关，你能过几关？',text:'🍡《糖葫芦分分乐》\n闯到第 '+n+' 关'+(GM.end?'，这关用了 '+GM.end.moves+' 步':'')+'\n'+row+'\n你能过几关？'};
 }
@@ -652,7 +659,7 @@ function drawToast(dt){
 }
 
 /* ================= 暂停 / 返回 ================= */
-function pause(){if(GM.state!=='play')return;GM.state='pause';GM.sel=-1}
+function pause(){if(GM.state!=='play'||GM.winT)return;GM.state='pause';GM.sel=-1}
 function resume(){if(GM.state==='pause')GM.state='play'}
 function back(){ // 安卓返回键：返回 true 表示已处理
   if(GM.state==='ad'){closeAd(false);return true}
@@ -726,7 +733,7 @@ layout();initAmb();goMenu();
 // 平台要求新玩家直接进入游戏（PF.directPlay）：第一次打开跳过主页，直接开第 1 关
 if(PF.directPlay&&FRESH)startGame('level',1);
 if(PF.onResize)PF.onResize(layout);
-if(PF.onHide)PF.onHide(pause);
+if(PF.onHide)PF.onHide(()=>{touchId=null;press=null;pause()});
 PF.raf(frame);
 // 自动化测试 / 录视频用：按求解器走一步（走死了就重来）
 function botMove(){if(GM.state!=='play'||GM.winT)return null;const s=solve(ints(),80000);if(!s||!s.length){restart();return null}return s[0]}
