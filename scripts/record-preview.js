@@ -131,8 +131,8 @@ async function inPage(o) {
       }
       info.moves = moves; info.score = GM.score;
     };
-  } else if (window.TM) {
-    /* —— 果果叠叠消：照出题顺序一张张点，过关后点「下一关」 —— */
+  } else if (window.TM || window.PG) {
+    /* —— 果果叠叠消：照出题顺序一张张点，过关后点「下一关」；水管接接乐：一截截转对，同样的流程 —— */
     warm = () => { const s = G.getSave(); s.tut = true; s.lvl = o.tmLevel - 1; G.startGame('level', o.tmLevel); for (let k = 0; k < 60; k++) G.tick(1 / 60); };
     bot = async () => {
       let moves = 0, wins = 0;
