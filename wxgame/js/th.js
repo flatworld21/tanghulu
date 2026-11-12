@@ -9,19 +9,79 @@
 var TH = (function () {
 //<core>
 const CAP=4; // 每根签最多串 4 个果子
-const FRUITS=[
+const FRUITS=[ // 果子是用代码画的（见 paintFruit），颜色和形状都要一眼分得清；e 只用在分享文字里
  {e:'🍓',n:'草莓',ne:'Strawberry',c:'#ff5d6c'},
- {e:'🍊',n:'橘子',ne:'Orange',c:'#ff9f3a'},
+ {e:'🍊',n:'橙子',ne:'Orange',c:'#ff9f3a'},
  {e:'🍇',n:'葡萄',ne:'Grape',c:'#a06bff'},
  {e:'🥝',n:'猕猴桃',ne:'Kiwi',c:'#8fce4a'},
- {e:'🍑',n:'桃子',ne:'Peach',c:'#ff9eb0'},
+ {e:'🫐',n:'蓝莓',ne:'Blueberry',c:'#5b84f0'},
  {e:'🍋',n:'柠檬',ne:'Lemon',c:'#ffe14a'},
- {e:'🍒',n:'樱桃',ne:'Cherry',c:'#e0213f'},
- {e:'🍍',n:'菠萝',ne:'Pineapple',c:'#f2c230'},
- {e:'🍉',n:'西瓜',ne:'Watermelon',c:'#4fc36a'},
- {e:'🍎',n:'苹果',ne:'Apple',c:'#f0453a'},
- {e:'🍐',n:'梨',ne:'Pear',c:'#c9dd55'},
- {e:'🥥',n:'椰子',ne:'Coconut',c:'#b98b5e'}];
+ {e:'🍑',n:'桃子',ne:'Peach',c:'#ff9eb0'},
+ {e:'🍉',n:'西瓜',ne:'Watermelon',c:'#3fae58'},
+ {e:'',n:'火龙果',ne:'Dragon Fruit',c:'#ff4f9f'},
+ {e:'🌰',n:'栗子',ne:'Chestnut',c:'#b5703a'},
+ {e:'🍍',n:'菠萝圈',ne:'Pineapple Ring',c:'#f2c230'},
+ {e:'🍒',n:'樱桃',ne:'Cherry',c:'#e0213f'}];
+//<fruit>
+// 在画布 g 的原点画第 t 种果子，R 是半径。不用表情符号：各手机上的表情长得不一样，而且好几种颜色太接近
+function paintFruit(g,t,R){
+  const P=Math.PI,T=P*2;
+  g.save();g.scale(R,R);g.lineJoin='round';g.lineCap='round';
+  const grad=(x,y,r,c0,c1)=>{const q=g.createRadialGradient(x-r*0.35,y-r*0.4,r*0.08,x,y,r*1.05);q.addColorStop(0,c0);q.addColorStop(1,c1);return q};
+  const fs=(fill,ol,lw)=>{g.fillStyle=fill;g.fill();if(ol){g.lineWidth=lw||0.07;g.strokeStyle=ol;g.stroke()}};
+  const el=(x,y,rx,ry,rot,fill)=>{g.save();g.translate(x,y);if(rot)g.rotate(rot);g.scale(rx,ry);g.beginPath();g.arc(0,0,1,0,T);g.restore();g.fillStyle=fill;g.fill()};
+  const ball=(x,y,r,c0,c1,ol)=>{g.beginPath();g.arc(x,y,r,0,T);fs(grad(x,y,r,c0,c1),ol)};
+  const shine=(x,y,r)=>el(x,y,r,r*0.5,-0.7,'rgba(255,255,255,.6)');
+  const leaf=(x,y,a,l)=>{g.save();g.translate(x,y);g.rotate(a);g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(l*0.5,-l*0.5,l,0);g.quadraticCurveTo(l*0.5,l*0.5,0,0);fs('#5cc24f','#2c7a34',0.05);g.restore()};
+  // 左右对称的轮廓：pts 是右半边（起点 + 若干段贝塞尔曲线，起点终点都在中线上）
+  const sym=(pts)=>{g.beginPath();g.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=6)g.bezierCurveTo(pts[i],pts[i+1],pts[i+2],pts[i+3],pts[i+4],pts[i+5]);
+    for(let i=pts.length-6;i>=2;i-=6)g.bezierCurveTo(-pts[i+2],pts[i+3],-pts[i],pts[i+1],-pts[i-2],pts[i-1]);g.closePath()};
+  switch(t){
+  case 0:{ // 草莓：红色水滴形 + 黄籽 + 绿蒂
+    sym([0,0.98,0.5,0.8,1,0.1,0.84,-0.4,0.7,-0.84,0.22,-0.8,0,-0.62]);fs(grad(0,0,1,'#ff7d88','#de1f3b'),'#9c1029');
+    for(const d of [[-0.42,-0.22],[0.05,-0.3],[0.48,-0.18],[-0.22,0.12],[0.26,0.1],[-0.48,0.3],[0.02,0.46],[0.46,0.36],[-0.14,0.72]])el(d[0],d[1],0.055,0.09,0,'#ffe27a');
+    leaf(0,-0.66,-P/2-1.15,0.55);leaf(0,-0.66,-P/2+1.15,0.55);leaf(0,-0.62,-P/2,0.42);shine(-0.42,-0.42,0.2);break}
+  case 1:{ // 橙子：切开的橙片，放射状的瓣
+    ball(0,0,0.95,'#ffb347','#f07800','#b85300');el(0,0,0.8,0.8,0,'#ffe9bf');el(0,0,0.72,0.72,0,'#ff9a26');
+    g.strokeStyle='#ffe9bf';g.lineWidth=0.075;for(let i=0;i<8;i++){const a=i*T/8+0.2;g.beginPath();g.moveTo(0,0);g.lineTo(Math.cos(a)*0.74,Math.sin(a)*0.74);g.stroke()}
+    el(0,0,0.11,0.11,0,'#ffe9bf');shine(-0.36,-0.4,0.16);break}
+  case 2:{ // 葡萄：三颗紫色的小球
+    g.lineWidth=0.09;g.strokeStyle='#6b4a2a';g.beginPath();g.moveTo(0,-0.5);g.lineTo(0.08,-0.95);g.stroke();leaf(0.08,-0.86,-0.25,0.5);
+    for(const d of [[-0.44,-0.2],[0.44,-0.2],[0,0.42]]){ball(d[0],d[1],0.53,'#cfa8ff','#6230c4','#3f1a8c');shine(d[0]-0.2,d[1]-0.22,0.12)}break}
+  case 3:{ // 猕猴桃：绿色切片，白芯，一圈黑籽
+    ball(0,0,0.95,'#b0824e','#8a5a2c','#5a3513');el(0,0,0.83,0.83,0,'#9ddb3f');el(0,0,0.6,0.6,0,'#b6e85a');el(0,0,0.27,0.22,0.3,'#f6f9da');
+    for(let i=0;i<10;i++){const a=i*T/10;el(Math.cos(a)*0.45,Math.sin(a)*0.45,0.075,0.04,a,'#1d2a12')}shine(-0.4,-0.44,0.15);break}
+  case 4:{ // 蓝莓：蓝色圆球，顶上一个小星冠
+    ball(0,0,0.93,'#8fb6ff','#2a48c2','#182a82');
+    g.beginPath();for(let i=0;i<10;i++){const a=-P/2+i*T/10,r=i%2?0.13:0.32;g.lineTo(0.12+Math.cos(a)*r,-0.2+Math.sin(a)*r)}g.closePath();fs('#16257a','#0f1a5c',0.05);
+    shine(-0.46,-0.46,0.17);break}
+  case 5:{ // 柠檬：黄色，两头尖
+    g.rotate(-0.5);g.beginPath();g.moveTo(-1.04,0);g.bezierCurveTo(-0.84,-0.16,-0.62,-0.74,0,-0.74);g.bezierCurveTo(0.62,-0.74,0.84,-0.16,1.04,0);g.bezierCurveTo(0.84,0.16,0.62,0.74,0,0.74);g.bezierCurveTo(-0.62,0.74,-0.84,0.16,-1.04,0);g.closePath();
+    fs(grad(0,0,1,'#fff68a','#f2c200'),'#a98200');for(const d of [[0.2,0.3],[0.45,0.05],[-0.1,0.42],[0.3,-0.3],[-0.4,0.25]])el(d[0],d[1],0.035,0.035,0,'rgba(190,140,0,.55)');
+    shine(-0.2,-0.4,0.2);break}
+  case 6:{ // 桃子：粉色，中间一道沟，一片叶子
+    ball(0,0.04,0.92,'#ffe1e6','#ff7f9c','#cf4c72');g.lineWidth=0.07;g.strokeStyle='#d9587c';g.beginPath();g.moveTo(-0.05,-0.86);g.quadraticCurveTo(0.34,-0.2,0.02,0.6);g.stroke();
+    leaf(0,-0.84,-0.55,0.6);shine(-0.46,-0.36,0.17);break}
+  case 7:{ // 西瓜：深绿色圆球，黑绿条纹
+    ball(0,0,0.94,'#74dc72','#1f9440','#0d5a26');g.save();g.beginPath();g.arc(0,0,0.9,0,T);g.clip();g.strokeStyle='#0c5a27';g.lineWidth=0.13;
+    for(let k=-2;k<=2;k++){g.beginPath();g.moveTo(k*0.2,-1);g.bezierCurveTo(k*0.62+0.1,-0.4,k*0.62-0.1,0.4,k*0.2,1);g.stroke()}g.restore();shine(-0.44,-0.46,0.17);break}
+  case 8:{ // 火龙果：玫红皮，白果肉，黑籽
+    ball(0,0,0.95,'#ff6ab0','#f01f86','#a30f58');el(0,0,0.76,0.76,0,'#fffafc');
+    for(const d of [[-0.4,-0.3],[-0.05,-0.5],[0.36,-0.36],[-0.52,0.08],[-0.16,-0.1],[0.2,-0.02],[0.54,0.08],[-0.34,0.4],[0.02,0.3],[0.36,0.42],[0,0.6],[0.14,-0.28]])el(d[0],d[1],0.055,0.04,d[0]*3,'#22161c');break}
+  case 9:{ // 栗子：棕色，尖顶，底下一块浅色
+    const o=[0,-1,0.2,-0.72,0.96,-0.5,0.96,0.2,0.96,0.72,0.5,0.95,0,0.95];
+    sym(o);fs(grad(0,0,1,'#cf8a4c','#63340f'),'#3a1c08');g.save();sym(o);g.clip();el(0,1.02,0.9,0.42,0,'#ecd0a0');g.restore();shine(-0.4,-0.32,0.17);break}
+  case 10:{ // 菠萝圈：金黄色的圈，中间有洞
+    g.beginPath();g.arc(0,0,0.95,0,T);g.arc(0,0,0.34,0,T,true);g.fillStyle=grad(0,0,1,'#ffe66b','#eda400');g.fill();
+    g.strokeStyle='#c98a00';g.lineWidth=0.05;for(let i=0;i<12;i++){const a=i*T/12;g.beginPath();g.moveTo(Math.cos(a)*0.4,Math.sin(a)*0.4);g.lineTo(Math.cos(a)*0.9,Math.sin(a)*0.9);g.stroke()}
+    g.strokeStyle='#a56c00';g.lineWidth=0.07;g.beginPath();g.arc(0,0,0.95,0,T);g.stroke();g.beginPath();g.arc(0,0,0.34,0,T);g.stroke();shine(-0.46,-0.5,0.14);break}
+  default:{ // 樱桃：两颗小红球连着绿梗
+    g.strokeStyle='#3f8f3a';g.lineWidth=0.09;g.beginPath();g.moveTo(-0.42,0.05);g.quadraticCurveTo(-0.3,-0.6,0.12,-0.92);g.quadraticCurveTo(0.3,-0.4,0.46,0);g.stroke();leaf(0.12,-0.9,0.35,0.52);
+    ball(-0.44,0.42,0.5,'#ff7686','#b00020','#6e0013');shine(-0.62,0.22,0.11);ball(0.46,0.36,0.5,'#ff7686','#b00020','#6e0013');shine(0.28,0.16,0.11)}
+  }
+  g.restore();
+}
+//</fruit>
 function rng32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
 /* —— 规则（签 = 数组，下标 0 是最底下的果子，数字是果子种类）—— */
@@ -87,7 +147,7 @@ function deal(spec,seed){
 const genLevel=n=>deal(levelSpec(n),n);
 //</core>
 
-const VER='0.1';
+const VER='0.2';
 
 function boot(PF){
 /* ================= 基础 ================= */
@@ -163,6 +223,16 @@ function emo(e,size){
   const g=c.getContext('2d');g.scale(q,q);g.font=size+'px '+FONT;g.textAlign='center';g.textBaseline='middle';g.fillStyle='#000';
   g.fillText(e,size/2+P,size/2+P+size*0.06);c.S=size+P*2;return sprites[k]=c;
 }
+// 果子贴图：size 和表情符号的字号是同一个口径（果子直径约 size×0.94）
+function fruitSp(t,size){
+  const k='f'+t+'|'+size;if(sprites[k])return sprites[k];
+  const q=2.5,B=size*1.2,c=PF.createCanvas();c.width=c.height=Math.ceil(B*q);
+  const g=c.getContext('2d');g.scale(q,q);g.translate(B/2,B/2);paintFruit(g,t,size*0.47);c.S=B;return sprites[k]=c;
+}
+function drawFruitIcon(t,x,y,size,rot){
+  const base=size<=24?24:size<=44?44:size<=64?64:110,sp=fruitSp(t,base),w=sp.S*size/base;
+  ctx.save();ctx.translate(x,y);if(rot)ctx.rotate(rot);ctx.drawImage(sp,-w/2,-w/2,w,w);ctx.restore();
+}
 function drawEmo(e,x,y,size,rot,alpha){
   const base=size<=24?24:size<=44?44:size<=64?64:110,sp=emo(e,base),w=sp.S*size/base;
   ctx.save();ctx.translate(x,y);if(rot)ctx.rotate(rot);if(alpha!=null)ctx.globalAlpha=alpha;
@@ -219,7 +289,7 @@ function startGame(mode,lvl){
   resetBoard();parts=[];texts=[];
   const y=96+26;
   if(mode==='daily')floatText(W/2,y,tr('每日挑战：今天全世界同一题','Daily: same puzzle for everyone today'),ZH?22:18,'#ffe36e',true);
-  else if(spec.first){const f=FRUITS[spec.colors-1];floatText(W/2,y,tr('新果子：'+f.e+' '+f.n+'！','New fruit: '+f.e+' '+f.ne+'!'),26,'#9bffcf',true)}
+  else if(spec.first){const f=FRUITS[spec.colors-1];floatText(W/2,y,tr('新果子：'+f.n+'！','New fruit: '+f.ne+'!'),26,'#9bffcf',true)}
   else if(spec.hidden)floatText(W/2,y,tr('盲盒关：下面的果子先藏起来','Mystery level: lower fruits are hidden'),ZH?22:18,'#d9bfff',true);
 }
 function resetBoard(){
@@ -439,7 +509,7 @@ function drawBoard(t){
 function drawFruit(f,x,y,z){
   if(f.h){ctx.save();ctx.beginPath();ctx.arc(x,y,z*0.46,0,Math.PI*2);const g=ctx.createRadialGradient(x-5,y-6,2,x,y,z*0.46);g.addColorStop(0,'#8a6a78');g.addColorStop(1,'#4a2c3a');ctx.fillStyle=g;ctx.fill();
     ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,255,255,.3)';ctx.stroke();ctx.restore();label('?',x,y+1,18,'rgba(255,255,255,.75)');return}
-  drawEmo(FRUITS[f.t].e,x,y,z);
+  drawFruitIcon(f.t,x,y,z);
 }
 // 电脑宽屏：两侧空白处画出边界、果子图鉴（左）和玩法 / 本关数据（右）。手机竖屏两侧没有空位，不显示
 function sidePanel(x,y,w,h,title){ctx.save();rr(x,y,w,h,18);ctx.fillStyle='rgba(50,10,22,.6)';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,225,190,.28)';ctx.stroke();ctx.restore();
@@ -454,7 +524,7 @@ function drawSides(){
   let x=-pw-24;
   sidePanel(x,py,pw,ph,tr('果子图鉴 ','Fruits ')+have+'/'+FRUITS.length);
   FRUITS.forEach((f,i)=>{const cy=py+42+rh*(i+0.5),known=i<have;
-    if(known)drawEmo(f.e,x+34,cy,Math.min(30,rh-8));else{ctx.beginPath();ctx.arc(x+34,cy,12,0,Math.PI*2);ctx.fillStyle='rgba(0,0,0,.35)';ctx.fill();label('?',x+34,cy+1,13,'rgba(255,255,255,.4)')}
+    if(known)drawFruitIcon(i,x+34,cy,Math.min(30,rh-8));else{ctx.beginPath();ctx.arc(x+34,cy,12,0,Math.PI*2);ctx.fillStyle='rgba(0,0,0,.35)';ctx.fill();label('?',x+34,cy+1,13,'rgba(255,255,255,.4)')}
     label(known?fruitName(f):'? ? ?',x+62,cy+1,13,known?'#fff':'rgba(255,255,255,.45)',known?null:'normal','left',pw-72)});
   x=W+24;
   const tips=[tr('点一串拿起，再点另一串放下','Tap a skewer, then tap another'),tr('只能放在同种果子上或空签上','Drop only on the same fruit or empty'),tr('每串都是同一种就过关','One kind per skewer wins')];
@@ -499,7 +569,7 @@ function drawProps(){
 function menuSkewer(x,y,t){
   ctx.save();ctx.translate(x,y);ctx.rotate(-0.5+Math.sin(t*1.8)*0.06);
   ctx.lineCap='round';ctx.lineWidth=6;ctx.strokeStyle='#e8c98a';ctx.beginPath();ctx.moveTo(0,-112);ctx.lineTo(0,96);ctx.stroke();
-  for(let i=0;i<4;i++){const cy=-84+i*40;drawEmo(FRUITS[[0,1,2,3][i]].e,0,cy,44,0.5)}
+  for(let i=0;i<4;i++){const cy=-84+i*40;drawFruitIcon(i,0,cy,44,0.5)}
   rr(-27,-110,54,176,27);const g=ctx.createLinearGradient(-27,0,27,0);g.addColorStop(0,'rgba(255,205,110,.45)');g.addColorStop(0.5,'rgba(255,170,60,.1)');g.addColorStop(1,'rgba(255,140,40,.4)');
   ctx.fillStyle=g;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='rgba(255,236,180,.85)';ctx.stroke();
   ctx.lineWidth=4;ctx.strokeStyle='rgba(255,255,255,.5)';ctx.beginPath();ctx.moveTo(-16,-84);ctx.lineTo(-16,30);ctx.stroke();
@@ -524,7 +594,7 @@ function drawMenu(t){
   button('mDaily',bx,top+440,260,56,tr('每日挑战','Daily Challenge'),{style:'blue',sub:dd?tr('今天已完成 ✓ 明天再来','Done today ✓ Back tomorrow'):tr('全世界同一题 · 过关 🍬+30','Same puzzle for all · 🍬+30'),fn:()=>startGame('daily')});
   const dy=top+516,have=sp.colors;ctx.save();rr(W/2-196,dy,392,46,18);ctx.fillStyle='rgba(50,10,22,.55)';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,255,255,.2)';ctx.stroke();ctx.restore();
   FRUITS.forEach((f,i)=>{const x=W/2-170.5+i*31;
-    if(i<have)drawEmo(f.e,x,dy+23,22);
+    if(i<have)drawFruitIcon(i,x,dy+23,22);
     else{ctx.beginPath();ctx.arc(x,dy+23,11,0,Math.PI*2);ctx.fillStyle='rgba(0,0,0,.35)';ctx.fill();label('?',x,dy+24,12,'rgba(255,255,255,.4)')}});
   label(tr('果子图鉴 ','Fruits ')+have+'/'+FRUITS.length+tr(' · 关卡越往后果子越多',' · more fruit in later levels'),W/2,dy+64,12,'rgba(255,255,255,.8)','normal');
   if(BETA)button('mFeedback',(W-200)/2,dy+84,200,40,tr('📋 复制内测数据','📋 Copy beta data'),{ghost:true,size:15,fn:()=>{PF.copy(feedbackText(),()=>toast(tr('已复制！请粘贴发给开发者，谢谢 🙏','Copied! Please paste it to the developer. Thanks 🙏')))}});
@@ -669,6 +739,6 @@ return {back,pause,
     getSave:()=>save,ui:()=>UI,tick:dt=>{update(dt||0.016);draw(PF.now()/1000,dt||0.016)},toScreen:(x,y)=>({x:x*S+OX,y:y*S+OY}),layout:()=>({H,S,OX,OY,SW,SH})}};
 }
 
-return {boot,VER,core:{CAP,FRUITS,levelSpec,dailySpec,deal,genLevel,solve,canMove,doMove,isDone,hasMove}};
+return {boot,VER,core:{CAP,FRUITS,paintFruit,levelSpec,dailySpec,deal,genLevel,solve,canMove,doMove,isDone,hasMove}};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=TH;

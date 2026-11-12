@@ -23,6 +23,8 @@ function findChrome() {
   for (const p of c) if (fs.existsSync(p)) return p;
   throw new Error('没找到 Chrome 或 Edge 浏览器');
 }
+const GAME_SRC = fs.readFileSync(path.join(ROOT, 'src/game.js'), 'utf8');
+const FRUIT_SRC = GAME_SRC.slice(GAME_SRC.indexOf('//<fruit>'), GAME_SRC.indexOf('//</fruit>')); // 游戏里画果子的函数
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* ======== 以下函数在浏览器页面里运行 ======== */
@@ -48,8 +50,7 @@ function paint(o) {
     g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = d * 0.35; g.shadowOffsetY = d * 0.12;
     g.lineCap = 'round'; g.lineWidth = d * 0.12; g.strokeStyle = '#e8c98a'; g.beginPath(); g.moveTo(0, -len / 2 - d * 0.5); g.lineTo(0, len / 2 + d * 1.1); g.stroke();
     g.shadowColor = 'transparent';
-    g.font = Math.round(d * 0.92) + 'px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000';
-    fruits.forEach((e, i) => { const cy = -len / 2 + d * (i + 0.5); g.save(); g.translate(0, cy + d * 0.05); g.rotate(-rot); g.fillText(e, 0, 0); g.restore(); });
+        fruits.forEach((e, i) => { const cy = -len / 2 + d * (i + 0.5); g.save(); g.translate(0, cy + d * 0.05); g.rotate(-rot); paintFruit(g, e, d * 0.46); g.restore(); });
     rr(-d * 0.62, -len / 2 - d * 0.14, d * 1.24, len + d * 0.28, d * 0.62);
     const gl = g.createLinearGradient(-d * 0.62, 0, d * 0.62, 0); gl.addColorStop(0, 'rgba(255,205,110,.5)'); gl.addColorStop(0.5, 'rgba(255,170,60,.12)'); gl.addColorStop(1, 'rgba(255,140,40,.45)');
     g.fillStyle = gl; g.fill(); g.lineWidth = d * 0.05; g.strokeStyle = 'rgba(255,236,180,.9)'; g.stroke();
@@ -62,9 +63,9 @@ function paint(o) {
     const tg = g.createLinearGradient(0, y - size / 2, 0, y + size / 2); tg.addColorStop(0, '#fff'); tg.addColorStop(0.6, '#ffe9a8'); tg.addColorStop(1, '#ffb347');
     g.fillStyle = tg; g.fillText(text, x, y, maxW); g.restore();
   }
-  const SETS = [['🍓', '🍓', '🍓', '🍓'], ['🍊', '🍊', '🍊', '🍊'], ['🍇', '🍇', '🍇', '🍇'], ['🥝', '🥝', '🥝', '🥝'], ['🍑', '🍑', '🍑', '🍑']];
+  const SETS = [0, 1, 2, 3, 4].map(t => [t, t, t, t]); // 果子用游戏里同一个 paintFruit 来画
   if (o.kind === 'icon') {
-    skewer(W * 0.5, H * 0.47, U * 0.2, 0.5, ['🍓', '🍊', '🍇', '🥝']);
+    skewer(W * 0.5, H * 0.47, U * 0.2, 0.5, [0, 1, 2, 3]);
   } else if (o.kind === 'share') {
     title('糖葫芦分分乐', W / 2, H * 0.17, U * 0.17, W * 0.9);
     [-2, -1, 0, 1, 2].forEach((k, i) => skewer(W / 2 + k * W * 0.17, H * 0.62 + Math.abs(k) * H * 0.02, U * 0.125, k * 0.13, SETS[i]));
@@ -89,7 +90,7 @@ function paint(o) {
     ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && wait.has(d.id)) { wait.get(d.id)(d); wait.delete(d.id); } };
     const send = (method, params) => new Promise(r => { wait.set(++id, r); ws.send(JSON.stringify({ id, method, params: params || {} })); });
     for (const job of JOBS) {
-      const r = await send('Runtime.evaluate', { expression: `(${paint.toString()})(${JSON.stringify(job)})`, returnByValue: true });
+      const r = await send('Runtime.evaluate', { expression: `(()=>{${FRUIT_SRC};return (${paint.toString()})(${JSON.stringify(job)})})()`, returnByValue: true });
       if (!r.result || !r.result.result || !r.result.result.value) throw new Error('画图失败：' + JSON.stringify(r).slice(0, 300));
       const file = path.join(ROOT, job.out); fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, Buffer.from(r.result.result.value, 'base64'));
