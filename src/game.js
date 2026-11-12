@@ -164,7 +164,11 @@ const SKEY='thfl_save_v1';
 let save={st:{first:'',days:[],wins:0,dailyWins:0,sec:0,ads:{},adSkip:0,props:{u:0,h:0,k:0},restarts:0,moves:0,stuck:0},
   lvl:0,coins:30,props:{u:10,h:3,k:2},daily:{d:'',done:false},mute:false,tut:false};
 let FRESH=true; // 第一次打开（没有存档）
+const SAVE_DEF=JSON.parse(JSON.stringify(save));
 try{const s=JSON.parse(PF.load(SKEY)||'null');if(s){FRESH=false;const st=Object.assign({},save.st,s.st||{});save=Object.assign(save,s);save.st=st}}catch(e){}
+// 存档可能被改坏或来自旧版本：对象 / 列表 / 数字类型不对的，换回默认值（防止开不了局）
+(function fixSave(o,d){for(const k in d){const dv=d[k],v=o[k];if(Array.isArray(dv)){if(!Array.isArray(v))o[k]=JSON.parse(JSON.stringify(dv))}else if(dv&&typeof dv==='object'){if(!v||typeof v!=='object'||Array.isArray(v))o[k]=JSON.parse(JSON.stringify(dv));else fixSave(v,dv)}else if(typeof dv==='number'&&(typeof v!=='number'||!isFinite(v)))o[k]=dv}})(save,SAVE_DEF);
+if(save.gift&&(typeof save.gift!=='object'||typeof save.gift.d!=='string'))save.gift=null;
 function persist(){try{PF.save(SKEY,JSON.stringify(save))}catch(e){}}
 const stat=()=>save.st;
 function markDay(){const d=todayStr(),s=stat();if(!s.first)s.first=d;if(s.days.indexOf(d)<0){s.days.push(d);if(s.days.length>60)s.days.shift()}}
