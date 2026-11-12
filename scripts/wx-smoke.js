@@ -36,7 +36,7 @@ function run(lang, phone, seed) {
   try {
     delete require.cache[require.resolve(ENTRY)]; for (const k of Object.keys(require.cache)) if (k.includes(path.sep + 'wxgame' + path.sep)) delete require.cache[k];
     require(ENTRY);
-    const game = GameGlobal.__JXGAME || GameGlobal.__KDGAME || GameGlobal.__THGAME, G = game.dbg, seen = {}, clicked = {};
+    const game = GameGlobal.__JXGAME || GameGlobal.__KDGAME || GameGlobal.__THGAME || GameGlobal.__TMGAME, G = game.dbg, seen = {}, clicked = {};
     const frames = n => { for (let i = 0; i < n; i++) { clock += 16; const q = rafQ; rafQ = []; q.forEach(f => f()); } };
     const ev = (k, x, y) => touch[k]({ changedTouches: [{ identifier: 1, clientX: x, clientY: y }] });
     frames(5);
@@ -49,8 +49,9 @@ function run(lang, phone, seed) {
       else if (ui.length && r < (st === 'play' ? 0.12 : 0.8)) { // 点一个按钮
         const b = ui[Math.floor(rnd() * ui.length)], p = G.toScreen(b.x + b.w / 2, b.y + b.h / 2);
         clicked[b.id] = 1; ev('start', p.x, p.y); frames(2); ev('end', p.x, p.y);
-      } else if (G.stickCenter && r < 0.9) {                   // 糖葫芦分分乐：随机点一根签
-        const c = G.stickCenter(Math.floor(rnd() * G.GM.sticks.length)), p = G.toScreen(c.x, c.y); ev('start', p.x, p.y); frames(1); ev('end', p.x, p.y);
+      } else if ((G.stickCenter || G.spots) && r < 0.9) {      // 糖葫芦分分乐：随机点一根签；果果叠叠消：随机点一张牌
+        const sp = G.spots ? G.spots() : null, c = sp ? sp[Math.floor(rnd() * sp.length)] : G.stickCenter(Math.floor(rnd() * G.GM.sticks.length));
+        if (c) { const p = G.toScreen(c.x, c.y); ev('start', p.x, p.y); frames(1); ev('end', p.x, p.y); }
       } else {                                                 // 随机拖动（弹弓 / 移动厨师）
         const x = rnd() * phone.w, y = phone.h * (0.3 + rnd() * 0.6); ev('start', x, y);
         const dx = (rnd() - 0.5) * 300, dy = rnd() * 220;
@@ -68,7 +69,7 @@ function run(lang, phone, seed) {
       for (let k = 0; k < 4000 && G.GM.state !== 'end' && !errors.length; k++) {
         frames(20);
         if (game.state() === 'choice') { const ps = G.ui().filter(u => /^pick/.test(u.id)); tap(ps[Math.floor(rnd() * ps.length)]); }
-        else if (G.botStep) G.botStep(); // 糖葫芦分分乐：按求解器一步步走到过关
+        else if (G.botStep) G.botStep(); // 糖葫芦分分乐 / 果果叠叠消：机器人一步步走到过关
         else if (!G.startRun && game.state() === 'play') { const x = phone.w / 2, y = phone.h * 0.6; ev('start', x, y); ev('move', x + (rnd() - 0.5) * 30, y + 40); frames(1); ev('end', x + (rnd() - 0.5) * 30, y + 40); } // 鲸喜泡泡：轻轻弹，很快堆满
       }
       if (G.GM.state !== 'end') { errors.push('第二阶段没能打到结算页，停在 ' + game.state()); break; }

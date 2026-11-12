@@ -106,6 +106,18 @@ async function inPage(o) {
       }
       info.shots = shots; info.score = GM.world.score; info.maxTier = GM.world.maxTier;
     };
+  } else if (window.TM) {
+    /* —— 果果叠叠消：照出题顺序一张张点，过关后点「下一关」 —— */
+    warm = () => { const s = G.getSave(); s.tut = true; s.lvl = o.tmLevel - 1; G.startGame('level', o.tmLevel); for (let k = 0; k < 60; k++) G.tick(1 / 60); };
+    bot = async () => {
+      let moves = 0, wins = 0;
+      while (!stop) {
+        if (GM.state === 'end') { await sleep(1100); if (stop) break; await clickUI(GM.end && GM.end.fail ? 'eRetry' : 'eNext'); wins++; await sleep(900); continue; }
+        const c = G.botPoint(); if (!c) { await sleep(60); continue; }
+        const p = scr(c.x, c.y); ptr('pointerdown', p.x, p.y); await sleep(60); ptr('pointerup', p.x, p.y); moves++; await sleep(300);
+      }
+      info.moves = moves; info.wins = wins; info.level = GM.lvl;
+    };
   } else if (window.TH) {
     /* —— 糖葫芦分分乐：按求解器一步步点，过关后点「下一关」 —— */
     const tapAt = async (x, y) => { const p = scr(x, y); ptr('pointerdown', p.x, p.y); await sleep(60); ptr('pointerup', p.x, p.y); };
@@ -218,7 +230,7 @@ async function inPage(o) {
       await sleep(400);
       const opts = { w: job.w, h: job.h, secs: SECS, coverSecs: 0.5, fadeSecs: 0.35, bitrate: 5e6,
         cover: 'data:image/png;base64,' + fs.readFileSync(path.join(OUT, job.cover)).toString('base64'),
-        warmShots: 16, warmWave: 8, meta: 6, chapter: 1, thLevel: 9 };
+        warmShots: 16, warmWave: 8, meta: 6, chapter: 1, thLevel: 9, tmLevel: 4 };
       const r = await cdp.send('Runtime.evaluate', { expression: `(${inPage.toString()})(${JSON.stringify(opts)})`, awaitPromise: true, returnByValue: true });
       if (r.exceptionDetails) throw new Error('录制失败：' + (r.exceptionDetails.exception && r.exceptionDetails.exception.description || r.exceptionDetails.text));
       const res = JSON.parse(r.result.value), ext = /mp4/.test(res.mime) ? '.mp4' : '.webm';
