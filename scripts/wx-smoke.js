@@ -28,6 +28,8 @@ function run(lang, phone, seed) {
     onHide: f => hideFn = f,
     setClipboardData: o => { count('copy'); rnd() < 0.5 ? o.success && o.success() : o.fail && o.fail(); },
     createWebAudioContext: undefined, createRewardedVideoAd: undefined, onShareTimeline: () => { },
+    // 好友排行榜：__smoke 让游戏强制打开榜单入口；共享画布也是假的
+    __smoke: true, getOpenDataContext: () => ({ canvas: mkCanvas(), postMessage: () => count('rankMsg') }), authorize: o => (rnd() < 0.8 ? o.success && o.success() : o.fail && o.fail()),
   };
   global.wx = new Proxy(base, { get: (t, p) => p in t ? t[p] : (() => { count(String(p)); }) });
   global.GameGlobal = {}; global.requestAnimationFrame = f => { rafQ.push(f); };
@@ -78,6 +80,16 @@ function run(lang, phone, seed) {
       for (let k = 0; k < 40 && !errors.length; k++) { frames(1 + Math.floor(rnd() * 120)); const st = game.state(); seen[st] = (seen[st] || 0) + 1; const ui = G.ui(); if (ui.length) tap(ui[Math.floor(rnd() * ui.length)]); }
     }
     frames(30);
+    // 开放数据域（好友排行榜）的代码在另一个环境里运行，这里用假接口单独跑一遍：加载中 / 有好友 / 没好友 / 拒绝授权 / 拉取失败
+    const ODC = path.join(__dirname, '..', 'rank', 'openDataContext', 'index.js');
+    if (require('fs').existsSync(ODC)) {
+      let onMsg = null, mode = 0; const loads = [];
+      base.getSharedCanvas = mkCanvas; base.onMessage = f => onMsg = f; base.createImage = () => { const im = {}; loads.push(im); return im; };
+      base.getFriendCloudStorage = o => mode === 2 ? o.fail() : o.success({ data: mode === 1 ? [] : [{ nickname: '甲', avatarUrl: 'a', KVDataList: [{ key: 'score', value: '12' }] }, { nickname: '乙', avatarUrl: '', KVDataList: [{ key: 'score', value: '30' }] }, { KVDataList: [] }] });
+      delete require.cache[require.resolve(ODC)]; require(ODC);
+      if (!onMsg) errors.push('开放数据域没有监听消息');
+      else { for (mode = 0; mode < 3; mode++) onMsg({ type: 'show', unit: ' 分' }); onMsg({ type: 'deny' }); onMsg(null); mode = 0; onMsg({ type: 'show' }); loads.forEach(im => im.onload && im.onload()); }
+    }
     return { errors, seen, buttons: Object.keys(clicked).length, calls };
   } catch (e) { errors.push(e.stack || String(e)); return { errors, seen: {}, buttons: 0, calls }; }
   finally { Date.now = realNow; console.error = realErr; }
