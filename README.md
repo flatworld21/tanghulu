@@ -19,7 +19,7 @@
 node build.js
 ```
 
-- 网页：上传 `dist/web/` 里的全部文件到静态托管。
+- 网页：推送到 GitHub 的 main 分支后自动部署到 GitHub Pages（`.github/workflows/pages.yml`：构建 → 两套体检 → 发布 `dist/web/`；体检不过不发布）。也可以手动把 `dist/web/` 里的全部文件传到任意静态托管。
 - 微信小游戏：用微信开发者工具导入 `wxgame/` 目录（`project.config.json` 里的 `appid` 要换成这个游戏自己的）。
 - CrazyGames：上传 `dist/candy-skewers-crazygames-<版本>.zip`。
 

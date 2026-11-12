@@ -1,0 +1,47 @@
+# 网页版自动部署到 GitHub Pages
+# 每次推送到 main：构建 → 跑两套自动体检 → 通过后把 dist/web/ 发布出去。体检不过就不发布。
+# 第一次使用：仓库 Settings → Pages → Build and deployment → Source 选「GitHub Actions」。
+name: 部署网页版
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 构建
+        run: node build.js
+      - name: 微信版体检
+        run: node scripts/wx-smoke.js
+      - name: CrazyGames 版体检
+        run: node scripts/cg-smoke.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
