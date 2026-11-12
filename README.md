@@ -58,5 +58,6 @@ node build.js
 ## 脚本
 
 - `node scripts/wx-smoke.js`：自动体检。模拟微信环境随机乱点几万次（4 种屏幕 × 中英文），再按求解器把关卡打通、把过关页的按钮都点一遍。每次改完代码并 `node build.js` 后跑一下。
+- `node scripts/cg-smoke.js`：CrazyGames 版体检。用假的浏览器和假的平台 SDK 运行 `dist/crazygames/index.html`，检查云存档和本机存档迁移、新玩家直接开玩、gameplayStart/Stop、基础上线期免广告、广告看完/出错、SDK 没加载或卡住时的退路，最后随机乱点。改了 `web/` 或 `src/` 后跑一下。
 - `node scripts/record-preview.js`：自动录 CrazyGames 预览视频（机器人按求解器自动玩 18 秒）。
 - `node scripts/make-art.js`：重新生成图标、微信分享图和 CrazyGames 封面（纯代码画的，不需要美术素材）。
