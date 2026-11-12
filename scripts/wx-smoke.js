@@ -36,7 +36,7 @@ function run(lang, phone, seed) {
   try {
     delete require.cache[require.resolve(ENTRY)]; for (const k of Object.keys(require.cache)) if (k.includes(path.sep + 'wxgame' + path.sep)) delete require.cache[k];
     require(ENTRY);
-    const game = GameGlobal.__JXGAME || GameGlobal.__KDGAME || GameGlobal.__THGAME || GameGlobal.__TMGAME || GameGlobal.__BKGAME, G = game.dbg, seen = {}, clicked = {};
+    const game = GameGlobal.__JXGAME || GameGlobal.__KDGAME || GameGlobal.__THGAME || GameGlobal.__TMGAME || GameGlobal.__BKGAME || GameGlobal.__NMGAME, G = game.dbg, seen = {}, clicked = {};
     const frames = n => { for (let i = 0; i < n; i++) { clock += 16; const q = rafQ; rafQ = []; q.forEach(f => f()); } };
     const ev = (k, x, y) => touch[k]({ changedTouches: [{ identifier: 1, clientX: x, clientY: y }] });
     frames(5);
@@ -66,12 +66,13 @@ function run(lang, phone, seed) {
     for (let round = 0; round < 6 && !errors.length; round++) {
       if (game.state() === 'ad') G.closeAd(false);
       G.goMenu(); frames(3); if (G.startRun) G.startRun(); else G.startGame(round % 2 ? 'level' : 'classic', 1 + round);
-      for (let k = 0; k < 4000 && G.GM.state !== 'end' && !errors.length; k++) {
+      for (let k = 0; k < 4000 && G.GM.state !== 'end' && !G.noEnd && !errors.length; k++) {
         frames(20);
         if (game.state() === 'choice') { const ps = G.ui().filter(u => /^pick/.test(u.id)); tap(ps[Math.floor(rnd() * ps.length)]); }
         else if (G.botStep) G.botStep(); // 糖葫芦分分乐 / 果果叠叠消：机器人一步步走到过关
         else if (!G.startRun && game.state() === 'play') { const x = phone.w / 2, y = phone.h * 0.6; ev('start', x, y); ev('move', x + (rnd() - 0.5) * 30, y + 40); frames(1); ev('end', x + (rnd() - 0.5) * 30, y + 40); } // 鲸喜泡泡：轻轻弹，很快堆满
       }
+      if (G.noEnd) { for (let k = 0; k < 300 && !errors.length; k++) { frames(20); G.botStep(); } continue; } // 夜市小老板：放置类没有结算页，让机器人经营一阵子
       if (G.GM.state !== 'end') { errors.push('第二阶段没能打到结算页，停在 ' + game.state()); break; }
       seen.end = (seen.end || 0) + 1;
       for (let k = 0; k < 40 && !errors.length; k++) { frames(1 + Math.floor(rnd() * 120)); const st = game.state(); seen[st] = (seen[st] || 0) + 1; const ui = G.ui(); if (ui.length) tap(ui[Math.floor(rnd() * ui.length)]); }

@@ -106,6 +106,17 @@ async function inPage(o) {
       }
       info.shots = shots; info.score = GM.world.score; info.maxTier = GM.world.maxTier;
     };
+  } else if (window.NM) {
+    /* —— 夜市小老板：有钱就升级 / 雇店员，没钱就点小摊 —— */
+    warm = () => { G.warm(); G.startGame(); for (let k = 0; k < 60; k++) G.tick(1 / 60); };
+    bot = async () => {
+      let moves = 0;
+      while (!stop) {
+        const c = G.botPoint(); if (!c) { await sleep(120); continue; }
+        const p = scr(c.x, c.y); ptr('pointerdown', p.x, p.y); await sleep(60); ptr('pointerup', p.x, p.y); moves++; await sleep(260);
+      }
+      info.moves = moves; info.cash = Math.round(G.getSave().cash);
+    };
   } else if (window.BK) {
     /* —— 果冻方块：挑一个好位置，把方块从下面拖上去 —— */
     warm = () => { G.getSave().tut = true; G.startGame('classic'); for (let k = 0; k < o.bkWarm; k++) { const b = G.botPlan(); if (!b) break; G.tryPlace(b.i, b.r, b.c); } for (let k = 0; k < 60; k++) G.tick(1 / 60); };
