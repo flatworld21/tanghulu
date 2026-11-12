@@ -36,7 +36,7 @@ function run(lang, phone, seed) {
   try {
     delete require.cache[require.resolve(ENTRY)]; for (const k of Object.keys(require.cache)) if (k.includes(path.sep + 'wxgame' + path.sep)) delete require.cache[k];
     require(ENTRY);
-    const game = GameGlobal.__JXGAME || GameGlobal.__KDGAME || GameGlobal.__THGAME || GameGlobal.__TMGAME, G = game.dbg, seen = {}, clicked = {};
+    const game = GameGlobal.__JXGAME || GameGlobal.__KDGAME || GameGlobal.__THGAME || GameGlobal.__TMGAME || GameGlobal.__BKGAME, G = game.dbg, seen = {}, clicked = {};
     const frames = n => { for (let i = 0; i < n; i++) { clock += 16; const q = rafQ; rafQ = []; q.forEach(f => f()); } };
     const ev = (k, x, y) => touch[k]({ changedTouches: [{ identifier: 1, clientX: x, clientY: y }] });
     frames(5);
