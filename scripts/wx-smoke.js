@@ -16,7 +16,7 @@ function run(lang, phone, seed) {
     get: (t, p) => p in t ? t[p] : p === 'measureText' ? (x => ({ width: String(x).length * 8 })) :
       /^create.*Gradient$/.test(String(p)) ? (() => ({ addColorStop() { } })) : p === 'getImageData' ? (() => ({ data: [] })) : (() => { }),
     set: (t, p, v) => { t[p] = v; return true; } }); };
-  const mkCanvas = () => { const cv = { width: 300, height: 150 }; let c = null; cv.getContext = () => c || (c = mkCtx(cv)); return cv; };
+  const mkCanvas = () => { count('canvas'); const cv = { width: 300, height: 150 }; let c = null; cv.getContext = () => c || (c = mkCtx(cv)); return cv; };
   const base = {
     getWindowInfo: () => ({ windowWidth: phone.w, windowHeight: phone.h, pixelRatio: 3, safeArea: { top: phone.top, bottom: phone.h - phone.bottom } }),
     getSystemInfoSync: () => ({ windowWidth: phone.w, windowHeight: phone.h, pixelRatio: 3, language: lang, safeArea: { top: phone.top, bottom: phone.h - phone.bottom } }),
@@ -80,6 +80,8 @@ function run(lang, phone, seed) {
       for (let k = 0; k < 40 && !errors.length; k++) { frames(1 + Math.floor(rnd() * 120)); const st = game.state(); seen[st] = (seen[st] || 0) + 1; const ui = G.ui(); if (ui.length) tap(ui[Math.floor(rnd() * ui.length)]); }
     }
     frames(30);
+    // 贴图要缓存：如果每一帧都在新建画布（缓存失效），真机上会又卡又费内存
+    if (calls.canvas > 3000) errors.push('新建了 ' + calls.canvas + ' 张离屏画布，贴图缓存可能失效了');
     // 开放数据域（好友排行榜）的代码在另一个环境里运行，这里用假接口单独跑一遍：加载中 / 有好友 / 没好友 / 拒绝授权 / 拉取失败
     const ODC = path.join(__dirname, '..', 'rank', 'openDataContext', 'index.js');
     if (require('fs').existsSync(ODC)) {
@@ -100,7 +102,7 @@ let fail = 0, i = 0;
 for (const lang of ['zh_CN', 'en']) for (const ph of PHONES) {
   const r = run(lang, ph, 1000 + 77 * i++);
   const ok = !r.errors.length; if (!ok) fail++;
-  console.log((ok ? '✔' : '✖') + ` ${lang} ${ph.n}  界面覆盖：${Object.keys(r.seen).join('/')}  点过 ${r.buttons} 种按钮  分享${r.calls.shareAppMessage || 0} 复制${r.calls.copy || 0} 震动${(r.calls.vibrateShort || 0) + (r.calls.vibrateLong || 0)}`);
+  console.log((ok ? '✔' : '✖') + ` ${lang} ${ph.n}  界面覆盖：${Object.keys(r.seen).join('/')}  点过 ${r.buttons} 种按钮  分享${r.calls.shareAppMessage || 0} 复制${r.calls.copy || 0} 震动${(r.calls.vibrateShort || 0) + (r.calls.vibrateLong || 0)} 画布${r.calls.canvas || 0}`);
   r.errors.slice(0, 3).forEach(e => console.log('   ' + e));
 }
 console.log(fail ? `\n有 ${fail} 组没通过` : '\n全部通过');
