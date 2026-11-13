@@ -6,11 +6,11 @@ const TH = require('./js/th.js');
 
 /* ===== 上线前需要你改的配置 ===== */
 // 1) 开通「流量主」后，在小游戏后台创建激励视频广告位，把 ID 填在这里（形如 'adunit-xxxxxxxxxxxx'）。
-//    留空时使用模拟广告页（不产生收入）。
+//    留空时没有广告：正式版里复活、翻倍、道具这些奖励直接发，按钮上写 🎁 而不是「看广告」（不能让玩家点了「看广告」却没有广告）。
 const AD_UNIT_ID = '';
 // 2) 内测开关：true 时主页有「复制内测数据」按钮、模拟广告写着“内测期间免费”。
 //    正式提交审核前改成 false。
-const BETA = true;
+const BETA = false;
 /* ================================ */
 
 const SHARE_IMG = 'images/share.png';
@@ -62,6 +62,7 @@ function audio() {
 const game = TH.boot({
   name: 'wx',
   beta: BETA,
+  freeRewards: !BETA && !AD_UNIT_ID, // 正式版但还没有广告位：奖励直接发
   lang: (() => { try { return (wx.getAppBaseInfo ? wx.getAppBaseInfo() : wx.getSystemInfoSync()).language || 'zh_CN'; } catch (e) { return 'zh_CN'; } })(),
   canvas,
   font: 'sans-serif',

@@ -147,7 +147,7 @@ function deal(spec,seed){
 const genLevel=n=>deal(levelSpec(n),n);
 //</core>
 
-const VER='0.2';
+const VER='1.0';
 
 function boot(PF){
 /* ================= 基础 ================= */

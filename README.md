@@ -12,6 +12,7 @@
 | `build.js` | 把 `src/game.js` 分发到各平台 |
 | `scripts/` | 自动体检、录预览视频、生成图标和封面 |
 | `store/crazygames/` | CrazyGames 封面、文案、预览视频 |
+| `store/wechat/` | 微信小游戏提审资料（每一栏怎么填、图标、截图） |
 
 ## 构建
 
@@ -46,7 +47,7 @@ node build.js
 
 外壳和另外两个游戏（`D:\prj\sgame`、`D:\prj\kitchen`）是同一套，开关含义相同：
 
-- `wxgame/game.js` 顶部：`AD_UNIT_ID`（激励视频广告位，留空用模拟广告页）、`BETA`（内测开关，提审前改 `false`）。
+- `wxgame/game.js` 顶部：`AD_UNIT_ID`（激励视频广告位；留空时正式版的奖励直接发，按钮显示 🎁）、`BETA`（内测开关，现在是 `false`，即正式版）。提审资料在 `store/wechat/`。
 - `web/portal-crazygames.js` 顶部：`BASIC_LAUNCH`（基础上线期奖励直接发、按钮显示 🎁；平台通知进入 Full Launch 后改 `false`）。
 - CrazyGames 版新玩家第一次打开直接进第 1 关；存档跟着平台账号走（投稿时勾选 Progress Save）。
 

@@ -43,6 +43,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#3a1420;touch-action:n
     name:isApp?'app':'web',
     lang:(location.search.match(/[?&]lang=(\w+)/)||[])[1]||navigator.language||'zh',
     onLang:function(zh){document.title=zh?'糖葫芦分分乐':'Candy Skewers';document.documentElement.lang=zh?'zh-CN':'en'},
+    // ?release=1：和微信正式版一样（没有内测按钮；暂无广告位时奖励直接发），给备案录屏和提审截图用
+    beta:!/[?&]release=1/.test(location.search),freeRewards:/[?&]release=1/.test(location.search),
     canvas:cv,
     desktop:!!(window.matchMedia&&matchMedia('(hover:hover) and (pointer:fine)').matches),
     font:'-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif',
