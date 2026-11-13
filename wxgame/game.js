@@ -43,6 +43,19 @@ function showRewarded(kind, cb) {
 }
 initRewarded();
 
+/* ----- 分享图：画一张带本局成绩的卡片（500×400），画不出来就用固定的 images/share.png ----- */
+let cardCv = null;
+function shareCard(s) {
+  try {
+    if (!s.paint) return SHARE_IMG;
+    if (!cardCv) { cardCv = wx.createCanvas(); cardCv.width = 500; cardCv.height = 400; }
+    if (!cardCv.toTempFilePathSync) return SHARE_IMG;
+    const g = cardCv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 500, 400);
+    s.paint(g, 500, 400);
+    return cardCv.toTempFilePathSync({ x: 0, y: 0, width: 500, height: 400, destWidth: 500, destHeight: 400, fileType: 'png' }) || SHARE_IMG;
+  } catch (e) { return SHARE_IMG; }
+}
+
 /* ----- 剪贴板：后台隐私指引未声明「剪切板」时会失败，改为弹窗显示内容 ----- */
 function copy(text, ok) {
   wx.setClipboardData({
@@ -77,7 +90,7 @@ const game = TH.boot({
     else wx.vibrateShort({ type: ms > 25 ? 'medium' : 'light' });
   },
   // 结算页「分享战绩」：转发给好友，标题带上本局成绩
-  share: s => wx.shareAppMessage({ title: s.title, imageUrl: SHARE_IMG }),
+  share: s => wx.shareAppMessage({ title: s.title, imageUrl: shareCard(s) }),
   copy,
   rewardedAd: AD_UNIT_ID ? showRewarded : null,
   onHide: fn => wx.onHide(fn),

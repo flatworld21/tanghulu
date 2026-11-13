@@ -345,7 +345,25 @@ function finish(){
   for(let i=0;i<5;i++)burst(Math.random()*W,H*0.2+Math.random()*H*0.4,['#ffd166','#ff7b6b','#7ddf9a','#6fb8ff','#c59bff'][i],24,260);
   GM.end={title,earn,dbl:earn>0,moves:GM.moves,sec:Math.round(GM.t),next:GM.mode==='level',first};
 }
-function shareInfo(){
+// 微信转发卡片上的图（5:4）：一排小图标 + 游戏名 + 本局成绩
+function shareInfo(){const s=shareInfo0();try{const c=shareCardInfo();if(c)s.paint=(g,w,h)=>paintCard(g,w,h,c)}catch(e){}return s}
+function paintCard(g,w,h,c){
+  const tx=(s,x,y,sz,col)=>{g.font='bold '+sz+'px '+FONT;g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=Math.max(4,sz*0.16);g.strokeStyle='rgba(10,10,30,.75)';g.strokeText(s,x,y,w-40);g.fillStyle=col;g.fillText(s,x,y,w-40)};
+  const bg=g.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#b8334d');bg.addColorStop(1,'#3a0c1e');g.fillStyle=bg;g.fillRect(0,0,w,h);
+  g.font='54px '+FONT;g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';const em=Array.from(c.emo||'').filter(ch=>ch!=='\ufe0f');
+  const n=Math.min(6,em.length);for(let i=0;i<n;i++)g.fillText(em[i],w/2+(i-(n-1)/2)*70,70);
+  tx(c.name,w/2,146,38,'#ffd6e0');
+  tx(c.line,w/2,204,28,'#fff');
+  tx(c.big,w/2,270,c.big.length>8?48:64,'#ffe36e');
+  tx(c.cta,w/2,345,28,'#fff');
+}
+function shareCardInfo(){
+  const c={emo:'🍡🍓🍊🍇🍡',name:tr('糖葫芦分分乐','Candy Skewers')};
+  if(GM.mode==='daily'&&GM.end)return Object.assign(c,{line:tr('今天的每日挑战我用了','Today\'s daily challenge in'),big:tr(GM.end.moves+' 步',GM.end.moves+' moves'),cta:tr('你能更少吗？','Can you beat it?')});
+  const n=GM.end&&GM.mode==='level'?GM.lvl:save.lvl;if(n<1)return null;
+  return Object.assign(c,{line:tr('我闯到了','I reached'),big:tr('第 '+n+' 关','Level '+n),cta:tr('你能过几关？','How far can you get?')});
+}
+function shareInfo0(){
   if(GM.mode==='daily'&&GM.end){const m=GM.end.moves;
     if(!ZH)return{title:'I solved today\'s Candy Skewers daily challenge in '+m+' moves. Can you beat it?',text:'🍡 Candy Skewers\nDaily challenge solved in '+m+' moves\nCan you beat it?'};
     return{title:'今天的糖葫芦每日挑战我用了 '+m+' 步，你能更少吗？',text:'🍡《糖葫芦分分乐》\n每日挑战用了 '+m+' 步\n你能更少吗？'}}
