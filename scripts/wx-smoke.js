@@ -2,7 +2,7 @@
 // 不需要微信开发者工具。用假的 wx 接口在 Node 里直接运行 wxgame/game.js，
 // 让「猴子」随机点按钮、随机拖动，跑遍主页/游戏中/暂停/结算/广告页等界面，
 // 只要游戏代码抛错或出现异常数值就报失败。它检查的是「会不会崩」，画面好不好看仍要真机看。
-// 本文件在 sgame、kitchen、tanghulu 三个仓库里内容相同。
+// 本文件在各游戏仓库里内容相同（D:/prj/check-all.js 会检查）。
 const path = require('path');
 const ENTRY = path.join(__dirname, '..', 'wxgame', 'game.js');
 const STEPS = +process.argv[2] || 6000;
@@ -38,7 +38,7 @@ function run(lang, phone, seed) {
   try {
     delete require.cache[require.resolve(ENTRY)]; for (const k of Object.keys(require.cache)) if (k.includes(path.sep + 'wxgame' + path.sep)) delete require.cache[k];
     require(ENTRY);
-    const game = GameGlobal.__JXGAME || GameGlobal.__KDGAME || GameGlobal.__THGAME || GameGlobal.__TMGAME || GameGlobal.__BKGAME || GameGlobal.__NMGAME || GameGlobal.__PGGAME, G = game.dbg, seen = {}, clicked = {};
+    const game = GameGlobal.__JXGAME || GameGlobal.__KDGAME || GameGlobal.__THGAME || GameGlobal.__TMGAME || GameGlobal.__BKGAME || GameGlobal.__NMGAME || GameGlobal.__PGGAME || GameGlobal.__CTGAME, G = game.dbg, seen = {}, clicked = {};
     const frames = n => { for (let i = 0; i < n; i++) { clock += 16; const q = rafQ; rafQ = []; q.forEach(f => f()); } };
     const ev = (k, x, y) => touch[k]({ changedTouches: [{ identifier: 1, clientX: x, clientY: y }] });
     frames(5);
@@ -51,7 +51,7 @@ function run(lang, phone, seed) {
       else if (ui.length && r < (st === 'play' ? 0.12 : 0.8)) { // 点一个按钮
         const b = ui[Math.floor(rnd() * ui.length)], p = G.toScreen(b.x + b.w / 2, b.y + b.h / 2);
         clicked[b.id] = 1; ev('start', p.x, p.y); frames(2); ev('end', p.x, p.y);
-      } else if ((G.stickCenter || G.spots) && r < 0.9) {      // 糖葫芦分分乐：随机点一根签；果果叠叠消：随机点一张牌；水管接接乐：随机转一截水管
+      } else if ((G.stickCenter || G.spots) && r < 0.9) {      // 糖葫芦分分乐：随机点一根签；果果叠叠消：随机点一张牌；水管接接乐：随机转一截水管；蛋糕叠叠高：点一下放蛋糕
         const sp = G.spots ? G.spots() : null, c = sp ? sp[Math.floor(rnd() * sp.length)] : G.stickCenter(Math.floor(rnd() * G.GM.sticks.length));
         if (c) { const p = G.toScreen(c.x, c.y); ev('start', p.x, p.y); frames(1); ev('end', p.x, p.y); }
       } else {                                                 // 随机拖动（弹弓 / 移动厨师）

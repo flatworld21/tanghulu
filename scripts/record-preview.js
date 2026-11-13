@@ -4,7 +4,7 @@
 //   store/crazygames/preview-portrait-1080x1620.mp4（竖 2:3）
 // 第一帧是封面图，然后淡入真实游戏画面。横版录的是电脑宽屏画面（两侧信息栏）；竖版上下用模糊的游戏画面填充（平台不允许黑边）。
 // 可选参数：node scripts/record-preview.js [秒数=18] [随机种子=7]
-// 本文件在 sgame、kitchen、tanghulu 三个仓库里内容相同，按页面里的游戏自动选机器人。
+// 本文件在各游戏仓库里内容相同（D:/prj/check-all.js 会检查），按页面里的游戏自动选机器人。
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -131,6 +131,19 @@ async function inPage(o) {
       }
       info.moves = moves; info.score = GM.score;
     };
+  } else if (window.CT) {
+    /* —— 蛋糕叠叠高：等蛋糕滑到差不多对准时点一下，偶尔故意偏一点让人看到切蛋糕；倒了就再来一局 —— */
+    warm = () => { G.getSave().tut = true; G.startGame('classic'); for (let k = 0; k < o.ctWarm; k++) { GM.cur.x = GM.tower[GM.tower.length - 1].x; G.tap(); } for (let k = 0; k < 90; k++) G.tick(1 / 60); };
+    bot = async () => {
+      let drops = 0, tol = 3;
+      while (!stop) {
+        if (GM.state === 'end') { await sleep(1100); if (stop) break; await clickUI('eAgain'); await sleep(700); continue; }
+        const off = G.botOff(); if (off === null || Math.abs(off) > tol) { await sleep(8); continue; }
+        const p = scr(210, 400); ptr('pointerdown', p.x, p.y); await sleep(50); ptr('pointerup', p.x, p.y); drops++;
+        tol = Math.random() < 0.25 ? 10 + Math.random() * 25 : 3; await sleep(260);
+      }
+      info.drops = drops; info.height = GM.tower.length - 1;
+    };
   } else if (window.TM || window.PG) {
     /* —— 果果叠叠消：照出题顺序一张张点，过关后点「下一关」；水管接接乐：一截截转对，同样的流程 —— */
     warm = () => { const s = G.getSave(); s.tut = true; s.lvl = o.tmLevel - 1; G.startGame('level', o.tmLevel); for (let k = 0; k < 60; k++) G.tick(1 / 60); };
@@ -255,7 +268,7 @@ async function inPage(o) {
       await sleep(400);
       const opts = { w: job.w, h: job.h, secs: SECS, coverSecs: 0.5, fadeSecs: 0.35, bitrate: 5e6,
         cover: 'data:image/png;base64,' + fs.readFileSync(path.join(OUT, job.cover)).toString('base64'),
-        warmShots: 16, warmWave: 8, meta: 6, chapter: 1, thLevel: 9, tmLevel: 4, bkWarm: 14 };
+        warmShots: 16, warmWave: 8, meta: 6, chapter: 1, thLevel: 9, tmLevel: 4, bkWarm: 14, ctWarm: 6 };
       const r = await cdp.send('Runtime.evaluate', { expression: `(${inPage.toString()})(${JSON.stringify(opts)})`, awaitPromise: true, returnByValue: true });
       if (r.exceptionDetails) throw new Error('录制失败：' + (r.exceptionDetails.exception && r.exceptionDetails.exception.description || r.exceptionDetails.text));
       const res = JSON.parse(r.result.value), ext = /mp4/.test(res.mime) ? '.mp4' : '.webm';
