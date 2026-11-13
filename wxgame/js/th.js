@@ -333,6 +333,9 @@ function tapStick(i){
   if(GM.sel<0){if(!s.length||stickDone(i)){bad();return}GM.sel=i;sSel();return}
   if(GM.sel===i){GM.sel=-1;sClick();return}
   if(move(GM.sel,i))return;
+  // 放不下时，头几次说清楚原因（以前只是悄悄改成选中这一串，新玩家不知道为什么果子没过去）
+  if(s.length&&!stickDone(i)&&(stat().badTip||0)<3){stat().badTip=(stat().badTip||0)+1;persist();bad();GM.sel=-1;
+    toast(s.length>=CAP?tr('这串满了，一串最多 4 个','This skewer is full (4 max)'):tr('放不下：只能放在同种果子上面，或者空签上','Only on the same fruit or an empty skewer'));return}
   if(s.length&&!stickDone(i)){GM.sel=i;sSel()}else bad();
 }
 function finish(){
