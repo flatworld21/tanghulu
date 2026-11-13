@@ -144,8 +144,8 @@ async function inPage(o) {
       }
       info.drops = drops; info.height = GM.tower.length - 1;
     };
-  } else if (window.TM || window.PG) {
-    /* —— 果果叠叠消：照出题顺序一张张点，过关后点「下一关」；水管接接乐：一截截转对，同样的流程 —— */
+  } else if (window.TM || window.PG || window.YP) {
+    /* —— 果果叠叠消：照出题顺序一张张点，过关后点「下一关」；水管接接乐：一截截转对；毛线一笔画：照答案一格格走，同样的流程 —— */
     warm = () => { const s = G.getSave(); s.tut = true; s.lvl = o.tmLevel - 1; G.startGame('level', o.tmLevel); for (let k = 0; k < 60; k++) G.tick(1 / 60); };
     bot = async () => {
       let moves = 0, wins = 0;
