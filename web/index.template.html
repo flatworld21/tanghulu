@@ -69,7 +69,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#3a1420;touch-action:n
       copy(s.text+'\n'+url,copied);
     },
     copy:copy,
-    query:function(){var m=location.search.match(/[?&]c=([^&#]*)/);return m?{c:decodeURIComponent(m[1])}:{}},
+    query:function(){var m=location.search.match(/[?&]c=([^&#]*)/);if(m)setTimeout(function(){try{history.replaceState(history.state,'',location.pathname+location.search.replace(/([?&])c=[^&#]*&?/,'$1').replace(/[?&]$/,'')+location.hash)}catch(e){}},1500);return m?{c:decodeURIComponent(m[1])}:{}}, /* 读到挑战后过 1.5 秒从地址栏去掉 c=（统计已经记过），刷新不会再弹挑战、不能反复刷奖励 */
     rewardedAd:null,
     onHide:function(fn){document.addEventListener('visibilitychange',function(){if(document.hidden)fn()})},
     raf:function(f){requestAnimationFrame(f)},
