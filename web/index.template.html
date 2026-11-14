@@ -62,11 +62,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#3a1420;touch-action:n
     audio:function(){var A=window.AudioContext||window.webkitAudioContext;return A?new A():null},
     vibrate:function(ms){if(isApp&&window.JXNative&&JXNative.vibrate){JXNative.vibrate(ms);return}if(navigator.vibrate)navigator.vibrate(ms)},
     share:function(s,copied){
+      // 好友挑战：链接带上 ?c=...（去掉自己链接里原来的挑战参数）
+      var base=location.href.split('#')[0].replace(/([?&])c=[^&]*&?/,'$1').replace(/[?&]$/,''),url=s.query?base+(base.indexOf('?')<0?'?':'&')+s.query:base;
       if(isApp&&window.JXNative&&JXNative.share){JXNative.share(s.text);return}
-      if(navigator.share){navigator.share({title:document.title,text:s.text,url:location.href}).catch(function(){});return}
-      copy(s.text+'\n'+location.href,copied);
+      if(navigator.share){navigator.share({title:document.title,text:s.text,url:url}).catch(function(){});return}
+      copy(s.text+'\n'+url,copied);
     },
     copy:copy,
+    query:function(){var m=location.search.match(/[?&]c=([^&#]*)/);return m?{c:decodeURIComponent(m[1])}:{}},
     rewardedAd:null,
     onHide:function(fn){document.addEventListener('visibilitychange',function(){if(document.hidden)fn()})},
     raf:function(f){requestAnimationFrame(f)},

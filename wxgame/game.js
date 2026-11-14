@@ -90,7 +90,10 @@ const game = TH.boot({
     else wx.vibrateShort({ type: ms > 25 ? 'medium' : 'light' });
   },
   // 结算页「分享战绩」：转发给好友，标题带上本局成绩
-  share: s => wx.shareAppMessage({ title: s.title, imageUrl: shareCard(s) }),
+  share: s => wx.shareAppMessage({ title: s.title, imageUrl: shareCard(s), query: s.query || '' }),
+  // 从好友的分享卡片打开：卡片里的 query（好友挑战）
+  query: () => { try { return (wx.getLaunchOptionsSync && wx.getLaunchOptionsSync().query) || {}; } catch (e) { return {}; } },
+  onQuery: fn => { if (wx.onShow) wx.onShow(r => fn((r && r.query) || {})); },
   copy,
   rewardedAd: AD_UNIT_ID ? showRewarded : null,
   onHide: fn => wx.onHide(fn),
