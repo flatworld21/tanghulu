@@ -160,6 +160,20 @@ async function inPage(o) {
       }
       info.drops = drops; info.height = GM.tower.length - 1;
     };
+  } else if (window.SL) {
+    /* —— 方块溜溜乐：照机器人的计划按住方块拖过去（出门的再往门外多拖一格），过关后点「下一关」 —— */
+    warm = () => { const s = G.getSave(); s.tut = true; s.lvl = o.tmLevel - 1; G.startGame('level', o.tmLevel); for (let k = 0; k < 60; k++) G.tick(1 / 60); };
+    bot = async () => {
+      let moves = 0, wins = 0;
+      while (!stop) {
+        if (GM.state === 'end') { await sleep(1100); if (stop) break; await clickUI(GM.end && GM.end.fail ? 'eRetry' : 'eNext'); wins++; await sleep(900); continue; }
+        const d = G.botDrag(); if (!d) { await sleep(60); continue; }
+        const a = scr(d.from.x, d.from.y), b = scr(d.to.x, d.to.y); ptr('pointerdown', a.x, a.y); await sleep(90);
+        for (let j = 1; j <= 14 && !stop; j++) { ptr('pointermove', a.x + (b.x - a.x) * j / 14, a.y + (b.y - a.y) * j / 14); await sleep(22); }
+        ptr('pointerup', b.x, b.y); moves++; await sleep(380);
+      }
+      info.moves = moves; info.wins = wins; info.level = GM.lvl;
+    };
   } else if (window.TM || window.PG || window.YP || window.OD || window.CO || window.BX) {
     /* —— 果果叠叠消：照出题顺序一张张点，过关后点「下一关」；水管接接乐：一截截转对；毛线一笔画：照答案一格格走；果园掉掉乐：摘机器人挑的果子；小车挪挪乐：点机器人挑的车；螺丝拧拧乐：拧机器人挑的螺丝，同样的流程 —— */
     warm = () => { const s = G.getSave(); s.tut = true; s.lvl = o.tmLevel - 1; G.startGame('level', o.tmLevel); for (let k = 0; k < 60; k++) G.tick(1 / 60); };
