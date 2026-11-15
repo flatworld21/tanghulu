@@ -2,18 +2,19 @@
  * 官方文档：https://docs.crazygames.com/sdk/intro/
  * - 激励广告：SDK.ad.requestAd('rewarded')，只有 adFinished 才发奖励；adError 一律不发（平台规定）
  * - 广告播放时暂停声音；进入/离开游戏中调用 gameplayStart / gameplayStop
+ * - 加载：SDK 准备好时 loadingStart，游戏启动完成时 loadingStop（平台用来统计加载耗时）
  * - 存档：走平台的 data 模块，玩家登录 CrazyGames 账号后换电脑也不丢进度；同时在本机留一份备份
  *   （投稿时要勾选「Progress Save」，否则平台不启用这个功能，游戏会自动只用本机存档）
  * - 语言、是不是电脑：优先用平台给的信息
  * - 不在 CrazyGames 网站上（environment = disabled）时退回本机存档和游戏自带的模拟广告页
- * 本文件在 sgame、kitchen、tanghulu 三个仓库里内容相同。
+ * 本文件在 各游戏仓库里内容相同。
  */
 (function () {
   // 基础上线期（Basic Launch，新游戏上架后的头 7–21 天）：平台关闭广告，且不允许出现「点了没反应的看广告按钮」。
   // true = 奖励直接发、按钮不写「看广告」；CrazyGames 通知可以进入 Full Launch（开通广告分成）后改成 false 再 node build.js 重新上传。
   var BASIC_LAUNCH = true;
   var sdk = null, actx = null, adOn = false;
-  var started = false, pending = null, cloud = false;
+  var started = false, pending = null, cloud = false, loaded = false;
   function S() { return window.CrazyGames && window.CrazyGames.SDK; }
   function call(fn) { try { if (sdk) fn(sdk); } catch (e) {} }
   function sound(on) { try { if (actx) { if (on) actx.resume(); else actx.suspend(); } } catch (e) {} }
@@ -31,7 +32,7 @@
   try {
     if (S()) S().init().then(function () {
       var env = S().environment;
-      if (env === 'crazygames' || env === 'local') sdk = S();
+      if (env === 'crazygames' || env === 'local') { sdk = S(); if (!loaded) call(function (s) { s.game.loadingStart(); }); }
       go();
     }).catch(go);
     else go();
@@ -85,6 +86,7 @@
   // 进入 / 离开「游戏中」时通知平台
   window.__PORTAL_AFTER = function (game) {
     var playing = false;
+    loaded = true; call(function (s) { s.game.loadingStop(); });
     setInterval(function () {
       var now = !adOn && !!game.state && game.state() === 'play';
       if (now === playing || !sdk) return;

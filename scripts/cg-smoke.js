@@ -44,7 +44,7 @@ async function boot(opt) {
       setTimeout(() => cb.adStarted && cb.adStarted(), 100);
       setTimeout(() => opt.adResult === 'error' ? cb.adError({ code: 'unfilled' }) : cb.adFinished(), 3000);
     } },
-    game: { gameplayStart: () => log.push('gameplayStart'), gameplayStop: () => log.push('gameplayStop'), happytime: () => log.push('happytime') }
+    game: { gameplayStart: () => log.push('gameplayStart'), gameplayStop: () => log.push('gameplayStop'), happytime: () => log.push('happytime'), loadingStart: () => log.push('loadingStart'), loadingStop: () => log.push('loadingStop') }
   };
   function setTimeout(f, ms) { timers.push({ id: ++tid, at: clock + (ms || 0), f }); return tid; }
   function setInterval(f, ms) { const t = { id: ++tid, at: clock + ms, f, every: ms }; timers.push(t); return tid; }
@@ -115,6 +115,7 @@ const last = (log, a, b) => log.lastIndexOf(a) > log.lastIndexOf(b);
     ok(e.game, '游戏没有启动');
     ok(e.game.state() === 'play' && e.G.GM.lvl === 1, '新玩家应直接开第 1 关，实际 ' + e.game.state());
     ok(e.log.includes('gameplayStart'), '没有调用 gameplayStart');
+    ok(e.log.indexOf('loadingStart') >= 0 && e.log.indexOf('loadingStart') < e.log.indexOf('loadingStop') && e.log.indexOf('loadingStop') < e.log.indexOf('gameplayStart'), '加载事件顺序不对（应为 loadingStart → loadingStop → gameplayStart）：' + e.log.slice(0, 4).join(','));
     e.key('Escape'); await e.wait(500);
     ok(e.game.state() === 'pause', 'Esc 没有暂停');
     ok(last(e.log, 'gameplayStop', 'gameplayStart'), '暂停后没有调用 gameplayStop');
