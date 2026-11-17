@@ -174,8 +174,8 @@ async function inPage(o) {
       }
       info.moves = moves; info.wins = wins; info.level = GM.lvl;
     };
-  } else if (window.TM || window.PG || window.YP || window.OD || window.CO || window.BX) {
-    /* —— 果果叠叠消：照出题顺序一张张点，过关后点「下一关」；水管接接乐：一截截转对；毛线一笔画：照答案一格格走；果园掉掉乐：摘机器人挑的果子；小车挪挪乐：点机器人挑的车；螺丝拧拧乐：拧机器人挑的螺丝，同样的流程 —— */
+  } else if (window.TM || window.PG || window.YP || window.OD || window.CO || window.BX || window.LK) {
+    /* —— 果果叠叠消：照出题顺序一张张点，过关后点「下一关」；水管接接乐：一截截转对；毛线一笔画：照答案一格格走；果园掉掉乐：摘机器人挑的果子；小车挪挪乐：点机器人挑的车；螺丝拧拧乐：拧机器人挑的螺丝；萌萌连连看：照机器人挑的一对一张张点，同样的流程 —— */
     warm = () => { const s = G.getSave(); s.tut = true; s.lvl = o.tmLevel - 1; G.startGame('level', o.tmLevel); for (let k = 0; k < 60; k++) G.tick(1 / 60); };
     bot = async () => {
       let moves = 0, wins = 0;
