@@ -38,7 +38,7 @@ function run(lang, phone, seed) {
   try {
     delete require.cache[require.resolve(ENTRY)]; for (const k of Object.keys(require.cache)) if (k.includes(path.sep + 'wxgame' + path.sep)) delete require.cache[k];
     require(ENTRY);
-    const game = GameGlobal.__JXGAME || GameGlobal.__KDGAME || GameGlobal.__THGAME || GameGlobal.__TMGAME || GameGlobal.__BKGAME || GameGlobal.__NMGAME || GameGlobal.__PGGAME || GameGlobal.__CTGAME || GameGlobal.__YPGAME || GameGlobal.__ODGAME || GameGlobal.__SDGAME || GameGlobal.__COGAME || GameGlobal.__BXGAME || GameGlobal.__SLGAME, G = game.dbg, seen = {}, clicked = {};
+    const game = GameGlobal.__JXGAME || GameGlobal.__KDGAME || GameGlobal.__THGAME || GameGlobal.__TMGAME || GameGlobal.__BKGAME || GameGlobal.__NMGAME || GameGlobal.__PGGAME || GameGlobal.__CTGAME || GameGlobal.__YPGAME || GameGlobal.__ODGAME || GameGlobal.__SDGAME || GameGlobal.__COGAME || GameGlobal.__BXGAME || GameGlobal.__SLGAME || GameGlobal.__HXGAME, G = game.dbg, seen = {}, clicked = {};
     const frames = n => { for (let i = 0; i < n; i++) { clock += 16; const q = rafQ; rafQ = []; q.forEach(f => f()); } };
     const ev = (k, x, y) => touch[k]({ changedTouches: [{ identifier: 1, clientX: x, clientY: y }] });
     frames(5);
