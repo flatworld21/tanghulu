@@ -18,6 +18,10 @@
   function S() { return window.CrazyGames && window.CrazyGames.SDK; }
   function call(fn) { try { if (sdk) fn(sdk); } catch (e) {} }
   function sound(on) { try { if (actx) { if (on) actx.resume(); else actx.suspend(); } } catch (e) {} }
+  // iOS：切到后台、来电话之后声音会被系统停掉（AudioContext 变成 interrupted），只有在手指抬起 / 点击时 resume 才有效，
+  // 只听页面切回来不够（CrazyGames 技术要求）。放广告时不恢复，等广告结束再开
+  function wake() { try { if (actx && !adOn && actx.state !== 'running') actx.resume(); } catch (e) {} }
+  document.addEventListener('touchend', wake, true); document.addEventListener('click', wake, true);
   function info() { try { return (sdk && sdk.user && sdk.user.systemInfo) || null; } catch (e) { return null; } }
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
