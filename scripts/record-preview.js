@@ -160,8 +160,8 @@ async function inPage(o) {
       }
       info.drops = drops; info.height = GM.tower.length - 1;
     };
-  } else if (window.SL || window.HX || window.DM || window.ZP) {
-    /* —— 方块溜溜乐：照机器人的计划按住方块拖过去（出门的再往门外多拖一格）；六角叠叠消：把机器人挑的那叠从托盘拖到格子上；点心消消乐：把机器人挑的点心滑到旁边那格；纸牌接龙：照求解器找到的路把牌一张张（一串串）拖过去，要翻牌就在牌堆上点一下。过关后点「下一关」 —— */
+  } else if (window.SL || window.HX || window.DM || window.ZP || window.LB) {
+    /* —— 方块溜溜乐：照机器人的计划按住方块拖过去（出门的再往门外多拖一格）；六角叠叠消：把机器人挑的那叠从托盘拖到格子上；点心消消乐：把机器人挑的点心滑到旁边那格；纸牌接龙：照求解器找到的路把牌一张张（一串串）拖过去，要翻牌就在牌堆上点一下；瓢虫花园：手指从发射器上面往机器人挑好的方向拖，松手发射（要对调就在「下一个」上点一下）。过关后点「下一关」 —— */
     warm = () => { const s = G.getSave(); s.tut = true; s.lvl = o.tmLevel - 1; G.startGame('level', o.tmLevel); for (let k = 0; k < 60; k++) G.tick(1 / 60); };
     bot = async () => {
       let moves = 0, wins = 0;
