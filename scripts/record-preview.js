@@ -160,16 +160,16 @@ async function inPage(o) {
       }
       info.drops = drops; info.height = GM.tower.length - 1;
     };
-  } else if (window.SL || window.HX || window.DM || window.ZP || window.LB || window.ZZ) {
-    /* —— 方块溜溜乐：照机器人的计划按住方块拖过去（出门的再往门外多拖一格）；六角叠叠消：把机器人挑的那叠从托盘拖到格子上；点心消消乐：把机器人挑的点心滑到旁边那格；纸牌接龙：照求解器找到的路把牌一张张（一串串）拖过去，要翻牌就在牌堆上点一下；瓢虫花园：手指从发射器上面往机器人挑好的方向拖，松手发射（要对调就在「下一个」上点一下）；悠闲蜘蛛纸牌：照求解器找到的路把牌（同花色的一串）拖到大 1 的牌下面，要发牌就在牌堆上点一下。过关后点「下一关」 —— */
+  } else if (window.SL || window.HX || window.DM || window.ZP || window.LB || window.ZZ || window.HR) {
+    /* —— 方块溜溜乐：照机器人的计划按住方块拖过去（出门的再往门外多拖一格）；六角叠叠消：把机器人挑的那叠从托盘拖到格子上；点心消消乐：把机器人挑的点心滑到旁边那格；纸牌接龙：照求解器找到的路把牌一张张（一串串）拖过去，要翻牌就在牌堆上点一下；瓢虫花园：手指从发射器上面往机器人挑好的方向拖，松手发射（要对调就在「下一个」上点一下）；悠闲蜘蛛纸牌：照求解器找到的路把牌（同花色的一串）拖到大 1 的牌下面，要发牌就在牌堆上点一下；猫咪华容道：照求解器的最好一步按住那一块拖过去，要拐弯就沿着拐角拖（d.path）。过关后点「下一关」 —— */
     warm = () => { const s = G.getSave(); s.tut = true; s.lvl = o.tmLevel - 1; G.startGame('level', o.tmLevel); for (let k = 0; k < 60; k++) G.tick(1 / 60); };
     bot = async () => {
       let moves = 0, wins = 0;
       while (!stop) {
         if (GM.state === 'end') { await sleep(1100); if (stop) break; await clickUI(GM.end && GM.end.fail ? 'eRetry' : 'eNext'); wins++; await sleep(900); continue; }
         const d = G.botDrag(); if (!d) { await sleep(60); continue; }
-        const a = scr(d.from.x, d.from.y), b = scr(d.to.x, d.to.y); ptr('pointerdown', a.x, a.y); await sleep(90);
-        for (let j = 1; j <= 14 && !stop; j++) { ptr('pointermove', a.x + (b.x - a.x) * j / 14, a.y + (b.y - a.y) * j / 14); await sleep(22); }
+        const pts = (d.path || [d.from, d.to]).map(q => scr(q.x, q.y)), a = pts[0], b = pts[pts.length - 1]; ptr('pointerdown', a.x, a.y); await sleep(90);
+        for (let s = 1; s < pts.length && !stop; s++) { const u = pts[s - 1], v = pts[s], n = Math.max(6, Math.round(14 / (pts.length - 1))); for (let j = 1; j <= n && !stop; j++) { ptr('pointermove', u.x + (v.x - u.x) * j / n, u.y + (v.y - u.y) * j / n); await sleep(22); } }
         ptr('pointerup', b.x, b.y); moves++; await sleep(380);
       }
       info.moves = moves; info.wins = wins; info.level = GM.lvl;
