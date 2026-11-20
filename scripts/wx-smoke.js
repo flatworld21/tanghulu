@@ -38,7 +38,7 @@ function run(lang, phone, seed) {
   try {
     delete require.cache[require.resolve(ENTRY)]; for (const k of Object.keys(require.cache)) if (k.includes(path.sep + 'wxgame' + path.sep)) delete require.cache[k];
     require(ENTRY);
-    const game = GameGlobal.__JXGAME || GameGlobal.__KDGAME || GameGlobal.__THGAME || GameGlobal.__TMGAME || GameGlobal.__BKGAME || GameGlobal.__NMGAME || GameGlobal.__PGGAME || GameGlobal.__CTGAME || GameGlobal.__YPGAME || GameGlobal.__ODGAME || GameGlobal.__SDGAME || GameGlobal.__COGAME || GameGlobal.__BXGAME || GameGlobal.__SLGAME || GameGlobal.__HXGAME || GameGlobal.__DMGAME || GameGlobal.__LKGAME || GameGlobal.__ZPGAME || GameGlobal.__SUGAME || GameGlobal.__LBGAME || GameGlobal.__MJGAME || GameGlobal.__CYGAME || GameGlobal.__DDGAME || GameGlobal.__ZZGAME || GameGlobal.__GZGAME || GameGlobal.__AXGAME || GameGlobal.__HRGAME, G = game.dbg, seen = {}, clicked = {};
+    const game = GameGlobal.__JXGAME || GameGlobal.__KDGAME || GameGlobal.__THGAME || GameGlobal.__TMGAME || GameGlobal.__BKGAME || GameGlobal.__NMGAME || GameGlobal.__PGGAME || GameGlobal.__CTGAME || GameGlobal.__YPGAME || GameGlobal.__ODGAME || GameGlobal.__SDGAME || GameGlobal.__COGAME || GameGlobal.__BXGAME || GameGlobal.__SLGAME || GameGlobal.__HXGAME || GameGlobal.__DMGAME || GameGlobal.__LKGAME || GameGlobal.__ZPGAME || GameGlobal.__SUGAME || GameGlobal.__LBGAME || GameGlobal.__MJGAME || GameGlobal.__CYGAME || GameGlobal.__DDGAME || GameGlobal.__ZZGAME || GameGlobal.__GZGAME || GameGlobal.__AXGAME || GameGlobal.__HRGAME || GameGlobal.__PDGAME, G = game.dbg, seen = {}, clicked = {};
     const frames = n => { for (let i = 0; i < n; i++) { clock += 16; const q = rafQ; rafQ = []; q.forEach(f => f()); } };
     const ev = (k, x, y) => touch[k]({ changedTouches: [{ identifier: 1, clientX: x, clientY: y }] });
     frames(5);
@@ -51,7 +51,7 @@ function run(lang, phone, seed) {
       else if (ui.length && r < (st === 'play' ? 0.12 : 0.8)) { // 点一个按钮
         const b = ui[Math.floor(rnd() * ui.length)], p = G.toScreen(b.x + b.w / 2, b.y + b.h / 2);
         clicked[b.id] = 1; ev('start', p.x, p.y); frames(2); ev('end', p.x, p.y);
-      } else if ((G.stickCenter || G.spots) && r < 0.9) {      // 糖葫芦分分乐：随机点一根签；果果叠叠消：随机点一张牌；水管接接乐：随机转一截水管；蛋糕叠叠高：点一下放蛋糕；毛线一笔画：点线头旁边走一格；果园掉掉乐：随机点一个果子；彩沙方块：点一下下面的方块（旋转）；萌萌连连看：随机点一张牌；纸牌接龙：随机点一张翻开的牌或牌堆；清心数独：随机点一格（数字键、工具是按钮，上面一条会点到）；瓢虫花园：随机点场地里一处（松手就朝那里发射）；麻将对对消：随机点一张牌或牌桌上一处；成语填填乐：随机点一个格子或下面一个字；点点消方块：随机点一个方块（点两下才消）或刷子的颜色；悠闲蜘蛛纸牌：随机点一张翻开的牌（会挪过去）或牌堆（发牌）；格子画谜：随机点一个格子（用现在的工具涂或打 ✕，错了扣一颗心）；安心扫雷：随机点一个格子（挖开、点数字挖开旁边或插旗，踩到雷扣一颗心）；猫咪华容道：随机点一块（只有一处能去就挪过去，能去几处就出虚线框）
+      } else if ((G.stickCenter || G.spots) && r < 0.9) {      // 糖葫芦分分乐：随机点一根签；果果叠叠消：随机点一张牌；水管接接乐：随机转一截水管；蛋糕叠叠高：点一下放蛋糕；毛线一笔画：点线头旁边走一格；果园掉掉乐：随机点一个果子；彩沙方块：点一下下面的方块（旋转）；萌萌连连看：随机点一张牌；纸牌接龙：随机点一张翻开的牌或牌堆；清心数独：随机点一格（数字键、工具是按钮，上面一条会点到）；瓢虫花园：随机点场地里一处（松手就朝那里发射）；麻将对对消：随机点一张牌或牌桌上一处；成语填填乐：随机点一个格子或下面一个字；点点消方块：随机点一个方块（点两下才消）或刷子的颜色；悠闲蜘蛛纸牌：随机点一张翻开的牌（会挪过去）或牌堆（发牌）；格子画谜：随机点一个格子（用现在的工具涂或打 ✕，错了扣一颗心）；安心扫雷：随机点一个格子（挖开、点数字挖开旁边或插旗，踩到雷扣一颗心）；猫咪华容道：随机点一块（只有一处能去就挪过去，能去几处就出虚线框）；熊猫推箱乐：随机点一个箱子（挨着就推）或熊猫旁边一格（走一步、推一下）
         const sp = G.spots ? G.spots() : null, c = sp ? sp[Math.floor(rnd() * sp.length)] : G.stickCenter(Math.floor(rnd() * G.GM.sticks.length));
         if (c) { const p = G.toScreen(c.x, c.y); ev('start', p.x, p.y); frames(1); ev('end', p.x, p.y); }
       } else {                                                 // 随机拖动（弹弓 / 移动厨师）
