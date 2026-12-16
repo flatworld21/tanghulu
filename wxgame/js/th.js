@@ -208,7 +208,7 @@ function vib(ms){if(!save.mute)try{PF.vibrate(ms)}catch(e){}}
 /* ================= 状态 ================= */
 // sticks：每根签是果子对象的数组（下标 0 在最底下）。果子 {t 种类, h 是否盖住, fx/fy/at 飞行动画}
 const GM={state:'menu',mode:'level',lvl:1,spec:null,sticks:[],start:null,sel:-1,hist:[],moves:0,t:0,usedU:0,usedH:0,extra:false,
-  hint:null,tutHint:null,winT:0,end:null,ad:null,toast:null,nudge:{i:-1,t:0},doneT:{},paid:false};
+  hint:null,tutHint:null,winT:0,end:null,ad:null,toast:null,nudge:{i:-1,t:0},doneT:{},paid:false,askT:0};
 
 function layout(){
   const z=PF.size();SW=z.w;SH=z.h;DPR=z.dpr;
@@ -310,6 +310,8 @@ function parseChal(q){const m=q&&typeof q.c==='string'&&q.c.match(/^L(\d{1,4})$/
 // 从好友的分享卡片进来、还没开始的挑战。微信切回前台时 onShow 可能再带一次同样的 query，开始过的不再提示
 const chalSeen={};let pendChal=PF.query?parseChal(PF.query()):null;
 if(PF.onQuery)PF.onQuery(q=>{const c=parseChal(q);if(c&&!chalSeen[c.lvl])pendChal=c});
+// 重来要按两次：这一关玩了 30 秒以上，第一次只问一下（暂停里的按钮变成「再点一次：确定重来」），3 秒内再按才真的重来，防止老人家手滑丢掉一整关
+function askRestart(){if(GM.askT>0||!(GM.t>=30)){GM.askT=0;return true}GM.askT=3;return false}
 function restart(){if(GM.state!=='play'&&GM.state!=='pause')return;if(GM.winT)return;GM.state='play';stat().restarts++;GM.moves=0;GM.t=0;GM.usedU=0;GM.usedH=0;resetBoard();toast(tr('重新开始这一关','Level restarted'))}
 function refreshTut(){GM.tutHint=null;if(!save.tut&&GM.mode==='level'&&GM.lvl===1){const s=solve(ints(),5000);if(s&&s.length)GM.tutHint={a:s[0][0],b:s[0][1]}}}
 
@@ -466,7 +468,7 @@ function txt(s,x,y,size,col,alpha){
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.lineWidth=Math.max(3,size*0.18);ctx.strokeStyle='rgba(50,8,20,.85)';
   const mw=W-16;ctx.strokeText(s,x,y,mw);ctx.fillStyle=col;ctx.fillText(s,x,y,mw);ctx.restore();
 }
-const STY={orange:['#ffb347','#ff7a3d','#b3471a'],blue:['#5fd3ff','#2a8fe6','#145a9c'],green:['#8ee88a','#35b56a','#1b7a40'],
+const STY={orange:['#ffb347','#ff7a3d','#b3471a'],blue:['#5fd3ff','#2a8fe6','#145a9c'],green:['#8ee88a','#35b56a','#1b7a40'],pink:['#ff9cc2','#f0558f','#a82a5c'],
   prop:['#a8384c','#7a2233','#4a121f'],lock:['#6b5560','#54424b','#382a31']};
 function button(id,x,y,w,h,text,o){
   o=o||{};const pr=press&&press.b.id===id&&press.inside,r=o.r!=null?o.r:h/2;
@@ -648,7 +650,8 @@ function drawPause(){
   dim(0.6);const ch=330,y=(H-ch)/2,x=(W-330)/2,bx=(W-250)/2;
   card(x,y,330,ch);label(tr('暂停','Paused'),W/2,y+40,30,'#fff','900');
   button('pResume',bx,y+72,250,52,tr('继续游戏','Resume'),{fn:resume});
-  button('pRestart',bx,y+136,250,52,tr('重来这一关','Restart level'),{style:'blue',fn:restart});
+  const ask=GM.askT>0;
+  button('pRestart',bx,y+136,250,52,ask?tr('再点一次：确定重来','Tap again to restart'):tr('重来这一关','Restart level'),{style:ask?'pink':'blue',fn:()=>{if(askRestart())restart()}});
   button('pMute',bx,y+202,250,42,save.mute?tr('🔇 音效：关','🔇 Sound: off'):tr('🔊 音效：开','🔊 Sound: on'),{ghost:true,size:16,fn:()=>{save.mute=!save.mute;persist()}});
   button('pHome',bx,y+256,250,42,tr('返回主页','Main menu'),{ghost:true,size:16,fn:goMenu});
 }
@@ -697,8 +700,8 @@ function drawToast(dt){
 }
 
 /* ================= 暂停 / 返回 ================= */
-function pause(){if(GM.state!=='play'||GM.winT)return;GM.state='pause';GM.sel=-1}
-function resume(){if(GM.state==='pause')GM.state='play'}
+function pause(){GM.askT=0;if(GM.state!=='play'||GM.winT)return;GM.state='pause';GM.sel=-1}
+function resume(){GM.askT=0;if(GM.state==='pause')GM.state='play'}
 function back(){ // 安卓返回键：返回 true 表示已处理
   if(GM.state==='ad'){closeAd(false);return true}
   if(GM.state==='play'){pause();return true}
@@ -728,7 +731,7 @@ PF.onTouch({
   cancel(id){if(id!==touchId)return;touchId=null;press=null},
   cmd(k){ // 键盘
     if(k==='pause'){if(GM.state==='play')pause();else if(GM.state==='pause')resume()}
-    else if(k==='undo')useProp('u');else if(k==='hint')useProp('h');else if(k==='restart'&&GM.state==='play')restart();
+    else if(k==='undo')useProp('u');else if(k==='hint')useProp('h');else if(k==='restart'&&GM.state==='play'){if(askRestart())restart();else toast(tr('再按一次 R 确定重来','Press R again to restart'))}
   }
 });
 
@@ -741,6 +744,7 @@ function update(dt){
   for(const f of texts)f.life+=dt;texts=texts.filter(f=>f.life<f.max);
   if(GM.state==='ad'&&GM.ad)GM.ad.t+=dt;
   if(GM.nudge.t>0)GM.nudge.t-=dt;
+  if(GM.askT>0)GM.askT-=dt;
   for(const s of GM.sticks)for(const f of s)if(f.at<1)f.at=Math.min(1,f.at+dt/0.22);
   if(GM.state==='play'){
     const s0=stat().sec;stat().sec+=dt;if(Math.floor(s0/15)!==Math.floor(stat().sec/15))persist();
