@@ -652,7 +652,8 @@ function drawPause(){
   const ask=GM.askT>0;
   button('pRestart',bx,y+136,250,52,ask?tr('再点一次：确定重来','Tap again to restart'):tr('重来这一关','Restart level'),{style:ask?'pink':'blue',fn:()=>{if(askRestart())restart()}});
   button('pMute',bx,y+202,250,42,save.mute?tr('🔇 音效：关','🔇 Sound: off'):tr('🔊 音效：开','🔊 Sound: on'),{ghost:true,size:16,fn:()=>{save.mute=!save.mute;persist()}});
-  button('pHome',bx,y+256,250,42,tr('返回主页','Main menu'),{ghost:true,size:16,fn:goMenu});
+  const askH=GM.askH>0; // 回主页要按两次时，第一次按了变成粉色
+  button('pHome',bx,y+256,250,42,askH?tr('再点一次：不保存，回主页','Tap again: leave without saving'):tr('返回主页','Main menu'),askH?{style:'pink',size:16,fn:leaveHome}:{ghost:true,size:16,fn:leaveHome});
 }
 function drawEnd(){
   const E=GM.end;dim(0.6);
@@ -699,12 +700,16 @@ function drawToast(dt){
 }
 
 /* ================= 暂停 / 返回 ================= */
-function pause(){GM.askT=0;if(GM.state!=='play'||GM.winT)return;GM.state='pause';GM.sel=-1}
-function resume(){GM.askT=0;if(GM.state==='pause')GM.state='play'}
+// 暂停里的「返回主页」、安卓返回键：这个游戏回主页不保存这一关，玩了 30 秒以上第一次只问一下（按钮变成粉色的「再点一次：不保存，回主页」），3 秒内再按才真的回去，防止手滑丢掉一整局
+function askHome(){if(GM.askH>0||!(GM.t>=30)){GM.askH=0;return true}GM.askH=3;GM.askT=0;return false}
+function leaveHome(){if(askHome())goMenu()}
+function pause(){GM.askH=0;GM.askT=0;if(GM.state!=='play'||GM.winT)return;GM.state='pause';GM.sel=-1}
+function resume(){GM.askH=0;GM.askT=0;if(GM.state==='pause')GM.state='play'}
 function back(){ // 安卓返回键：返回 true 表示已处理
   if(GM.state==='ad'){closeAd(false);return true}
   if(GM.state==='play'){pause();return true}
-  if(GM.state==='pause'||GM.state==='end'){goMenu();return true}
+  if(GM.state==='pause'){leaveHome();return true}
+  if(GM.state==='end'){goMenu();return true}
   return false;
 }
 
@@ -743,7 +748,7 @@ function update(dt){
   for(const f of texts)f.life+=dt;texts=texts.filter(f=>f.life<f.max);
   if(GM.state==='ad'&&GM.ad)GM.ad.t+=dt;
   if(GM.nudge.t>0)GM.nudge.t-=dt;
-  if(GM.askT>0)GM.askT-=dt;
+  if(GM.askT>0)GM.askT-=dt;if(GM.askH>0)GM.askH-=dt;
   for(const s of GM.sticks)for(const f of s)if(f.at<1)f.at=Math.min(1,f.at+dt/0.22);
   if(GM.state==='play'){
     const s0=stat().sec;stat().sec+=dt;if(Math.floor(s0/15)!==Math.floor(stat().sec/15))persist();
