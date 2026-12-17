@@ -485,7 +485,7 @@ function button(id,x,y,w,h,text,o){
     ctx.translate(0,d);
   }
   const cx=x+w/2,cy=y+h/2,fs=o.size||20;
-  if(o.icon){ctx.font=F(21,'normal');ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';ctx.fillText(o.icon,cx,cy-9);label(text,cx,cy+14,12,'#fff',null,null,w-8)}
+  if(o.icon){ctx.font=F(21,'normal');ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';ctx.fillText(o.icon,cx,cy-10);label(text,cx,cy+14,14,'#fff',null,null,w-8)}
   else if(o.sub){label(text,cx,cy-8,fs,'#fff',null,null,w-16);label(o.sub,cx,cy+14,11.5,'rgba(255,255,255,.92)','normal',null,w-16)}
   else label(text,cx,cy+1,fs,o.color||'#fff',null,null,w-14);
   if(o.badge){ctx.font=F(12);const bw=Math.max(24,ctx.measureText(o.badge.t).width+12);
@@ -595,7 +595,7 @@ function drawHud(){
   button('pause',12,14,42,42,'⏸',{ghost:true,size:17,fn:pause});
   const sp=GM.spec;
   txt(GM.mode==='daily'?tr('每日挑战','Daily Challenge'):GM.chal?tr('好友挑战 · 第 '+GM.lvl+' 关','Challenge · Lv '+GM.lvl):tr('第 '+GM.lvl+' 关','Level '+GM.lvl),W/2,30,GM.chal?22:26,'#fff');
-  txt((sp.hidden?tr('盲盒关 · ','Mystery · '):'')+tr(GM.moves+' 步',GM.moves+' moves'),W/2,58,12.5,'#ffe9c4');
+  txt((sp.hidden?tr('盲盒关 · ','Mystery · '):'')+tr(GM.moves+' 步',GM.moves+' moves'),W/2,59,15,'#ffe9c4');
   const s='🍬 '+save.coins;ctx.font=F(15);const sw=Math.max(64,ctx.measureText(s).width+26);
   ctx.save();rr(W-12-sw,16,sw,36,18);ctx.fillStyle='rgba(50,10,22,.55)';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,255,255,.25)';ctx.stroke();ctx.restore();
   label(s,W-12-sw/2,35,15,'#fff');
