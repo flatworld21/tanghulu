@@ -176,6 +176,21 @@ async function inPage(o) {
       }
       info.moves = moves; info.wins = wins; info.level = GM.lvl;
     };
+  } else if (window.NP) {
+    /* —— 凑十消消乐：细心的机器人挑一对，先点一个（变黄），再点和它凑的那个；没得消了点「加一批」；消光了点「下一关」 —— */
+    warm = () => { const s = G.getSave(); s.tut = true; s.lvl = o.npLevel - 1; G.startGame('level', o.npLevel); for (let k = 0; k < 60; k++) G.tick(1 / 60); };
+    bot = async () => {
+      let moves = 0, wins = 0;
+      const tapAt = async q => { const p = scr(q.x, q.y); ptr('pointerdown', p.x, p.y); await sleep(60); ptr('pointerup', p.x, p.y); };
+      while (!stop) {
+        if (GM.state === 'end') { await sleep(1100); if (stop) break; await clickUI(GM.end && GM.end.fail ? 'eRetry' : 'eNext'); wins++; await sleep(900); continue; }
+        const m = G.botPlan(); if (!m) { await sleep(60); continue; }
+        if (m.add) { await clickUI('tAdd'); await sleep(900); continue; }
+        if (m.selFirst) { await tapAt(m.a); await sleep(380); if (stop) break; }
+        await tapAt(m.b); moves++; await sleep(520);
+      }
+      info.moves = moves; info.wins = wins; info.level = GM.lvl;
+    };
   } else if (window.SD) {
     /* —— 彩沙方块：聪明机器人挑落点，先点几下旋转，再把方块从下面拖上去 —— */
     warm = () => { G.getSave().tut = true; G.getSave().rotTip = true; G.startGame('classic'); for (let k = 0; k < o.sdWarm; k++) { const b = G.botPlan(true); if (!b) break; for (let j = 0; j < b.rot; j++) G.rotate(b.i); G.tryDrop(b.i, b.x0); for (let j = 0; j < 150; j++) G.tick(1 / 100); } for (let k = 0; k < 60; k++) G.tick(1 / 60); };
@@ -343,7 +358,7 @@ async function inPage(o) {
       await sleep(400);
       const opts = { w: job.w, h: job.h, secs: SECS, coverSecs: 0.5, fadeSecs: 0.35, bitrate: 5e6,
         cover: 'data:image/png;base64,' + fs.readFileSync(path.join(OUT, job.cover)).toString('base64'),
-        warmShots: 16, warmWave: 8, meta: 6, chapter: 1, thLevel: 9, tmLevel: 4, bkWarm: 14, ctWarm: 6, sdWarm: 16, hmWarm: 160, wlWarm: 30, tgLevel: 18 };
+        warmShots: 16, warmWave: 8, meta: 6, chapter: 1, thLevel: 9, tmLevel: 4, bkWarm: 14, ctWarm: 6, sdWarm: 16, hmWarm: 160, wlWarm: 30, tgLevel: 18, npLevel: 18 };
       const r = await cdp.send('Runtime.evaluate', { expression: `(${inPage.toString()})(${JSON.stringify(opts)})`, awaitPromise: true, returnByValue: true });
       if (r.exceptionDetails) throw new Error('录制失败：' + (r.exceptionDetails.exception && r.exceptionDetails.exception.description || r.exceptionDetails.text));
       const res = JSON.parse(r.result.value), ext = /mp4/.test(res.mime) ? '.mp4' : '.webm';
