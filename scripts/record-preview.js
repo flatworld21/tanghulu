@@ -220,9 +220,9 @@ async function inPage(o) {
       }
       info.drops = drops; info.height = GM.tower.length - 1;
     };
-  } else if (window.SL || window.HX || window.DM || window.ZP || window.LB || window.ZZ || window.HR) {
-    /* —— 方块溜溜乐：照机器人的计划按住方块拖过去（出门的再往门外多拖一格）；六角叠叠消：把机器人挑的那叠从托盘拖到格子上；点心消消乐：把机器人挑的点心滑到旁边那格；纸牌接龙：照求解器找到的路把牌一张张（一串串）拖过去，要翻牌就在牌堆上点一下；瓢虫花园：手指从发射器上面往机器人挑好的方向拖，松手发射（要对调就在「下一个」上点一下）；悠闲蜘蛛纸牌：照求解器找到的路把牌（同花色的一串）拖到大 1 的牌下面，要发牌就在牌堆上点一下；猫咪华容道：照求解器的最好一步按住那一块拖过去，要拐弯就沿着拐角拖（d.path）。过关后点「下一关」 —— */
-    warm = () => { const s = G.getSave(); s.tut = true; s.lvl = o.tmLevel - 1; G.startGame('level', o.tmLevel); for (let k = 0; k < 60; k++) G.tick(1 / 60); };
+  } else if (window.SL || window.HX || window.DM || window.ZP || window.LB || window.ZZ || window.HR || window.BE) {
+    /* —— 方块溜溜乐：照机器人的计划按住方块拖过去（出门的再往门外多拖一格）；六角叠叠消：把机器人挑的那叠从托盘拖到格子上；点心消消乐：把机器人挑的点心滑到旁边那格；纸牌接龙：照求解器找到的路把牌一张张（一串串）拖过去，要翻牌就在牌堆上点一下；瓢虫花园：手指从发射器上面往机器人挑好的方向拖，松手发射（要对调就在「下一个」上点一下）；悠闲蜘蛛纸牌：照求解器找到的路把牌（同花色的一串）拖到大 1 的牌下面，要发牌就在牌堆上点一下；猫咪华容道：照求解器的最好一步按住那一块拖过去，要拐弯就沿着拐角拖（d.path）；蜜蜂连花：按住一朵花，照答案一格格拖到同色的另一朵花（d.path），一条连好再连下一条。过关后点「下一关」 —— */
+    warm = () => { const s = G.getSave(), lv = window.BE ? o.beLevel : o.tmLevel; s.tut = true; s.lvl = lv - 1; G.startGame('level', lv); for (let k = 0; k < 60; k++) G.tick(1 / 60); };
     bot = async () => {
       let moves = 0, wins = 0;
       while (!stop) {
@@ -358,7 +358,7 @@ async function inPage(o) {
       await sleep(400);
       const opts = { w: job.w, h: job.h, secs: SECS, coverSecs: 0.5, fadeSecs: 0.35, bitrate: 5e6,
         cover: 'data:image/png;base64,' + fs.readFileSync(path.join(OUT, job.cover)).toString('base64'),
-        warmShots: 16, warmWave: 8, meta: 6, chapter: 1, thLevel: 9, tmLevel: 4, bkWarm: 14, ctWarm: 6, sdWarm: 16, hmWarm: 160, wlWarm: 30, tgLevel: 18, npLevel: 18, arLevel: 16 };
+        warmShots: 16, warmWave: 8, meta: 6, chapter: 1, thLevel: 9, tmLevel: 4, bkWarm: 14, ctWarm: 6, sdWarm: 16, hmWarm: 160, wlWarm: 30, tgLevel: 18, npLevel: 18, arLevel: 16, beLevel: 40 };
       const r = await cdp.send('Runtime.evaluate', { expression: `(${inPage.toString()})(${JSON.stringify(opts)})`, awaitPromise: true, returnByValue: true });
       if (r.exceptionDetails) throw new Error('录制失败：' + (r.exceptionDetails.exception && r.exceptionDetails.exception.description || r.exceptionDetails.text));
       const res = JSON.parse(r.result.value), ext = /mp4/.test(res.mime) ? '.mp4' : '.webm';
