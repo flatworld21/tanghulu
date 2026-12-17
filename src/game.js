@@ -763,7 +763,7 @@ function draw(t,dt){
   const st=GM.state,inGame=st==='play'||st==='pause'||st==='end'||(st==='ad'&&GM.ad&&GM.ad.prev!=='menu');
   if(inGame){drawBoard(t);drawFx();drawSides();drawHud();if(st!=='end'&&!(st==='ad'&&GM.ad.prev==='end'))drawProps()}
   if(st==='menu'){drawMenu(t);drawFx()}
-  else if(st==='pause')drawPause();
+  else if(st==='pause'){UI=[];drawPause()}
   else if(st==='end'){drawEnd();drawFx()}
   else if(st==='ad'){if(GM.ad.prev==='end')drawEnd();UI=[];drawAd()}
   drawToast(dt);
