@@ -234,15 +234,15 @@ async function inPage(o) {
       }
       info.moves = moves; info.wins = wins; info.level = GM.lvl;
     };
-  } else if (window.TM || window.PG || window.YP || window.OD || window.CO || window.BX || window.LK || window.SU || window.MJ || window.CY || window.DD || window.GZ || window.AX || window.PD || window.AR) {
-    /* —— 果果叠叠消：照出题顺序一张张点，过关后点「下一关」；水管接接乐：一截截转对；毛线一笔画：照答案一格格走；果园掉掉乐：摘机器人挑的果子；小车挪挪乐：点机器人挑的车；螺丝拧拧乐：拧机器人挑的螺丝；萌萌连连看：照机器人挑的一对一张张点；清心数独：照人的解法先点该填的格子、再点数字键；麻将对对消：照求解器挑的一对一张张点，没得配了点「免费洗牌」；成语填填乐：先点空格、再点下面对的那个字；点点消方块：点细心机器人挑的那一组，点一下亮、再点一下消，没得消了点「结束这一关」，没到目标点「再来一次这一关」；格子画谜：照提示的推法一格格点，要打 ✕ 时先点「记号」、要涂时先点「涂」；安心扫雷：照提示的推法一格格点，先点「从这里开始」，要插旗时先点「插旗」、要挖开时先点「挖开」；熊猫推箱乐：照求解器的最好一推，先点箱子后面那一格让熊猫走过去，再点箱子把它推一格，同样的流程；箭头溜溜：点细心机器人挑的那条前面空着的箭头（点在身子中间），它溜走了再点下一条 —— */
-    warm = () => { const s = G.getSave(), lv = window.AR ? o.arLevel : o.tmLevel; s.tut = true; s.lvl = lv - 1; G.startGame('level', lv); for (let k = 0; k < 60; k++) G.tick(1 / 60); };
+  } else if (window.TM || window.PG || window.YP || window.OD || window.CO || window.BX || window.LK || window.SU || window.MJ || window.CY || window.DD || window.GZ || window.AX || window.PD || window.AR || window.SP) {
+    /* —— 果果叠叠消：照出题顺序一张张点，过关后点「下一关」；水管接接乐：一截截转对；毛线一笔画：照答案一格格走；果园掉掉乐：摘机器人挑的果子；小车挪挪乐：点机器人挑的车；螺丝拧拧乐：拧机器人挑的螺丝；萌萌连连看：照机器人挑的一对一张张点；清心数独：照人的解法先点该填的格子、再点数字键；麻将对对消：照求解器挑的一对一张张点，没得配了点「免费洗牌」；成语填填乐：先点空格、再点下面对的那个字；点点消方块：点细心机器人挑的那一组，点一下亮、再点一下消，没得消了点「结束这一关」，没到目标点「再来一次这一关」；格子画谜：照提示的推法一格格点，要打 ✕ 时先点「记号」、要涂时先点「涂」；安心扫雷：照提示的推法一格格点，先点「从这里开始」，要插旗时先点「插旗」、要挖开时先点「挖开」；熊猫推箱乐：照求解器的最好一推，先点箱子后面那一格让熊猫走过去，再点箱子把它推一格，同样的流程；箭头溜溜：点细心机器人挑的那条前面空着的箭头（点在身子中间），它溜走了再点下一条；火眼找不同：隔一小会儿点第二张画上一处还没找到的不同（画个圈），全找到了点「下一关」 —— */
+    warm = () => { const s = G.getSave(), lv = window.AR ? o.arLevel : window.SP ? o.spLevel : o.tmLevel; s.tut = true; s.lvl = lv - 1; G.startGame('level', lv); for (let k = 0; k < 60; k++) G.tick(1 / 60); };
     bot = async () => {
       let moves = 0, wins = 0;
       while (!stop) {
         if (GM.state === 'end') { await sleep(1100); if (stop) break; await clickUI(GM.end && GM.end.fail ? 'eRetry' : 'eNext'); wins++; await sleep(900); continue; }
         const c = G.botPoint(); if (!c) { await sleep(60); continue; }
-        const p = scr(c.x, c.y); ptr('pointerdown', p.x, p.y); await sleep(60); ptr('pointerup', p.x, p.y); moves++; await sleep(300);
+        const p = scr(c.x, c.y); ptr('pointerdown', p.x, p.y); await sleep(60); ptr('pointerup', p.x, p.y); moves++; await sleep(window.SP ? 1100 : 300);
       }
       info.moves = moves; info.wins = wins; info.level = GM.lvl;
     };
@@ -358,7 +358,7 @@ async function inPage(o) {
       await sleep(400);
       const opts = { w: job.w, h: job.h, secs: SECS, coverSecs: 0.5, fadeSecs: 0.35, bitrate: 5e6,
         cover: 'data:image/png;base64,' + fs.readFileSync(path.join(OUT, job.cover)).toString('base64'),
-        warmShots: 16, warmWave: 8, meta: 6, chapter: 1, thLevel: 9, tmLevel: 4, bkWarm: 14, ctWarm: 6, sdWarm: 16, hmWarm: 160, wlWarm: 30, tgLevel: 18, npLevel: 18, arLevel: 16, beLevel: 40 };
+        warmShots: 16, warmWave: 8, meta: 6, chapter: 1, thLevel: 9, tmLevel: 4, bkWarm: 14, ctWarm: 6, sdWarm: 16, hmWarm: 160, wlWarm: 30, tgLevel: 18, npLevel: 18, arLevel: 16, beLevel: 40, spLevel: 30 };
       const r = await cdp.send('Runtime.evaluate', { expression: `(${inPage.toString()})(${JSON.stringify(opts)})`, awaitPromise: true, returnByValue: true });
       if (r.exceptionDetails) throw new Error('录制失败：' + (r.exceptionDetails.exception && r.exceptionDetails.exception.description || r.exceptionDetails.text));
       const res = JSON.parse(r.result.value), ext = /mp4/.test(res.mime) ? '.mp4' : '.webm';
