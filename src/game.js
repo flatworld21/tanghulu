@@ -428,7 +428,7 @@ function showAd(kind,cb){
   stat().ads[kind+'_show']=(stat().ads[kind+'_show']||0)+1;persist();
   if(PF.rewardedAd){
     // 回调：true 看完 / false 没看完 / null 平台没广告→模拟广告页 / 'noad' 平台拉不到广告且不允许发奖励
-    try{PF.rewardedAd(kind,ok=>{if(!GM.ad)return;if(ok==='start')GM.ad.on=1;else if(ok===null)GM.ad.sim=true;else if(ok==='noad')closeAd(false,true);else closeAd(ok)});return}catch(e){}
+    try{const me=GM.ad;PF.rewardedAd(kind,ok=>{if(GM.ad!==me)return;if(ok==='start')GM.ad.on=1;else if(ok===null)GM.ad.sim=true;else if(ok==='noad')closeAd(false,true);else closeAd(ok)});return}catch(e){}
   }
   GM.ad.sim=true;
 }
