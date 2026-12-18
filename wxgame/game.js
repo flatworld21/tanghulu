@@ -39,7 +39,9 @@ function showRewarded(kind, cb) {
   initRewarded();
   if (!rewarded) { cb(null); return; }
   rewardedCb = cb;
-  rewarded.show().catch(() => rewarded.load().then(() => rewarded.show()).catch(() => finishAd(null)));
+  // 广告真的播出来了告诉游戏一声，游戏就不再按 8 秒没反应算没广告（真广告常常 15–30 秒，以前看完奖励被丢掉）
+  const go = () => rewarded.show().then(() => { if (rewardedCb === cb) cb('start'); });
+  go().catch(() => rewarded.load().then(go).catch(() => finishAd(null)));
 }
 initRewarded();
 

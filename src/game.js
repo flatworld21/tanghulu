@@ -428,7 +428,7 @@ function showAd(kind,cb){
   stat().ads[kind+'_show']=(stat().ads[kind+'_show']||0)+1;persist();
   if(PF.rewardedAd){
     // 回调：true 看完 / false 没看完 / null 平台没广告→模拟广告页 / 'noad' 平台拉不到广告且不允许发奖励
-    try{PF.rewardedAd(kind,ok=>{if(!GM.ad)return;if(ok===null)GM.ad.sim=true;else if(ok==='noad')closeAd(false,true);else closeAd(ok)});return}catch(e){}
+    try{PF.rewardedAd(kind,ok=>{if(!GM.ad)return;if(ok==='start')GM.ad.on=1;else if(ok===null)GM.ad.sim=true;else if(ok==='noad')closeAd(false,true);else closeAd(ok)});return}catch(e){}
   }
   GM.ad.sim=true;
 }
@@ -675,7 +675,7 @@ function drawEnd(){
 }
 function drawAd(){
   const a=GM.ad;ctx.fillStyle='rgba(0,0,0,.88)';ctx.fillRect(-OX/S,-OY/S,SW/S,SH/S);
-  if(!a.sim){if(a.t>8){closeAd(false,true);return}label(tr('广告加载中…','Loading ad…'),W/2,H/2,16,'rgba(255,255,255,.8)','normal');return}
+  if(!a.sim){if(a.t>8&&!a.on){closeAd(false,true);return}label(tr('广告加载中…','Loading ad…'),W/2,H/2,16,'rgba(255,255,255,.8)','normal');return}
   const left=Math.max(0,AD_WAIT-a.t),cy=H*0.36;
   label(BETA?tr('— 广告位 —','— Ad slot —'):tr('— 福利 —','— Bonus —'),W/2,cy-90,13,'rgba(255,255,255,.6)','normal');
   ctx.beginPath();ctx.arc(W/2,cy,52,0,Math.PI*2);ctx.lineWidth=6;ctx.strokeStyle='rgba(255,255,255,.25)';ctx.stroke();

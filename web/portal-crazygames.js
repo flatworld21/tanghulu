@@ -79,7 +79,7 @@
       if (!sdk) { cb(null); return; }
       adOn = true;
       sdk.ad.requestAd('rewarded', {
-        adStarted: function () { sound(false); },
+        adStarted: function () { sound(false); cb('start'); }, // 广告真的开始播了：游戏不再按 8 秒没反应算没广告（真广告常常 15–30 秒）
         adFinished: function () { adOn = false; sound(true); cb(true); },
         adError: function () { adOn = false; sound(true); cb('noad'); }
       });
