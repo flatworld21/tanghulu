@@ -347,20 +347,22 @@ async function inPage(o) {
     cdp.on(d => { if (d.method === 'Runtime.exceptionThrown') console.log('页面报错：', d.params.exceptionDetails.exception && d.params.exceptionDetails.exception.description); });
     await cdp.send('Page.enable'); await cdp.send('Runtime.enable');
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 540, height: 960, deviceScaleFactor: 2, mobile: false });
-    // 固定随机数，这样每次录出来的内容差不多
-    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(function(){var a=${SEED}*7919+13;Math.random=function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();` });
-    for (const job of JOBS) {
+    // 固定随机数，这样每次录出来的内容差不多；每次打开页面都清空存档，免得接着上一段（空录那段）的进度，开头弹「已恢复」
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(function(){try{localStorage.clear()}catch(e){}var a=${SEED}*7919+13;Math.random=function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();` });
+    // 每个页面进程第一次录视频，开头约 6–7 秒一帧都录不进去（横版视频会在封面上停住；换编码器、先等一会儿都没用），所以先照第一段空录 8 秒扔掉，再正式录
+    for (const job of [Object.assign({}, JOBS[0], { warm: true }), ...JOBS]) {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: job.vw, height: job.vh, deviceScaleFactor: 2, mobile: false });
       const loaded = cdp.once('Page.loadEventFired');
       await cdp.send('Page.navigate', { url: 'file:///' + html.replace(/\\/g, '/') + '?lang=en&v=' + job.name });
       await loaded;
       for (let i = 0; i < 80; i++) { const r = await cdp.send('Runtime.evaluate', { expression: '!!window.__JXGAME', returnByValue: true }); if (r.result && r.result.value) break; await sleep(100); }
       await sleep(400);
-      const opts = { w: job.w, h: job.h, secs: SECS, coverSecs: 0.5, fadeSecs: 0.35, bitrate: 5e6,
+      const opts = { w: job.w, h: job.h, secs: job.warm ? 8 : SECS, coverSecs: 0.5, fadeSecs: 0.35, bitrate: 5e6,
         cover: 'data:image/png;base64,' + fs.readFileSync(path.join(OUT, job.cover)).toString('base64'),
         warmShots: 16, warmWave: 8, meta: 6, chapter: 1, thLevel: 9, tmLevel: 4, bkWarm: 14, ctWarm: 6, sdWarm: 16, hmWarm: 160, wlWarm: 30, tgLevel: 18, npLevel: 18, arLevel: 16, beLevel: 40, spLevel: 30, shLevel: 30 };
       const r = await cdp.send('Runtime.evaluate', { expression: `(${inPage.toString()})(${JSON.stringify(opts)})`, awaitPromise: true, returnByValue: true });
       if (r.exceptionDetails) throw new Error('录制失败：' + (r.exceptionDetails.exception && r.exceptionDetails.exception.description || r.exceptionDetails.text));
+      if (job.warm) continue;
       const res = JSON.parse(r.result.value), ext = /mp4/.test(res.mime) ? '.mp4' : '.webm';
       const file = path.join(OUT, job.name + ext); fs.writeFileSync(file, Buffer.from(res.b64, 'base64'));
       console.log(`${path.relative(ROOT, file)}  ${(fs.statSync(file).size / 1048576).toFixed(1)}MB  ${res.fps} 帧/秒  结束时状态=${res.state}  ${JSON.stringify(res.info)}`);
