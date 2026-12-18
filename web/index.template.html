@@ -74,12 +74,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:#3a1420;touch-action:n
     onHide:function(fn){document.addEventListener('visibilitychange',function(){if(document.hidden)fn()})},
     raf:function(f){requestAnimationFrame(f)},
     now:function(){return performance.now()},
-    onTouch:function(h){
-      cv.addEventListener('pointerdown',function(e){e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}h.start(e.pointerId,e.clientX,e.clientY)});
+    onTouch:function(h){ // 电脑上只认鼠标左键：右键、中键按下松开都不算点
+      cv.addEventListener('pointerdown',function(e){e.preventDefault();if(e.button>0)return;try{cv.setPointerCapture(e.pointerId)}catch(_){}h.start(e.pointerId,e.clientX,e.clientY)});
       cv.addEventListener('pointermove',function(e){h.move(e.pointerId,e.clientX,e.clientY)});
       // 键盘：Esc / P 暂停或继续，Z 悔棋，H 提示，R 重来
       window.addEventListener('keydown',function(e){if(e.repeat||!h.cmd||e.ctrlKey||e.metaKey||e.altKey)return;var k=(e.key||'').toLowerCase();if(k==='escape'||k==='p')h.cmd('pause');else if(k==='z')h.cmd('undo');else if(k==='h')h.cmd('hint');else if(k==='r')h.cmd('restart')});
-      cv.addEventListener('pointerup',function(e){h.end(e.pointerId,e.clientX,e.clientY)});
+      cv.addEventListener('pointerup',function(e){if(e.button>0)return;h.end(e.pointerId,e.clientX,e.clientY)});
       cv.addEventListener('pointercancel',function(e){h.cancel(e.pointerId)});
       document.addEventListener('contextmenu',function(e){e.preventDefault()});
     }
