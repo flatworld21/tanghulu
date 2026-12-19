@@ -9,7 +9,7 @@ const STEPS = +process.argv[2] || 6000;
 
 function run(lang, phone, seed) {
   let s = seed; const rnd = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-  const errors = [], calls = {}, store = {}, touch = {}; let rafQ = [], clock = 1.7e12, hideFn = null;
+  const errors = [], calls = {}, store = {}, touch = {}; let rafQ = [], clock = 1.7e12, hideFn = null, updReady = null, modal = null;
   const count = k => { calls[k] = (calls[k] || 0) + 1; };
   // 假画布：所有绘图调用都吞掉，只保证不抛错
   const mkCtx = cv => { const st = { canvas: cv }; return new Proxy(st, {
@@ -26,6 +26,7 @@ function run(lang, phone, seed) {
     getStorageSync: k => store[k], setStorageSync: (k, v) => { if (typeof v !== 'string') errors.push('存档不是字符串'); store[k] = v; },
     onTouchStart: f => touch.start = f, onTouchMove: f => touch.move = f, onTouchEnd: f => touch.end = f, onTouchCancel: f => touch.cancel = f,
     onHide: f => hideFn = f,
+    getUpdateManager: () => ({ onUpdateReady: f => updReady = f, applyUpdate: () => count('applyUpdate') }), showModal: o => { count('showModal'); modal = o; },
     setClipboardData: o => { count('copy'); rnd() < 0.5 ? o.success && o.success() : o.fail && o.fail(); },
     createWebAudioContext: undefined, createRewardedVideoAd: undefined, onShareTimeline: () => { },
     // 好友排行榜：__smoke 让游戏强制打开榜单入口；共享画布也是假的
@@ -81,6 +82,17 @@ function run(lang, phone, seed) {
       if (G.GM.state !== 'end') { errors.push('第二阶段没能打到结算页，停在 ' + game.state()); break; }
       seen.end = (seen.end || 0) + 1;
       for (let k = 0; k < 40 && !errors.length; k++) { frames(1 + Math.floor(rnd() * 120)); const st = game.state(); seen[st] = (seen[st] || 0) + 1; const ui = G.ui(); if (ui.length) tap(ui[Math.floor(rnd() * ui.length)]); }
+    }
+    // 新版本下载好：游戏要先暂停再弹窗；点「以后再说」不重启，点「重启」才换新版
+    if (!errors.length) {
+      if (game.state() === 'ad') G.closeAd(false);
+      G.goMenu(); frames(3); if (G.startRun) G.startRun(); else G.startGame('level', 1); frames(30);
+      const before = G.GM.state; modal = null;
+      if (!updReady) errors.push('没有监听新版本（getUpdateManager）');
+      else {
+        updReady(); if (!modal) errors.push('新版本下载好了没有弹窗'); if (before === 'play' && G.GM.state === 'play') errors.push('更新弹窗出来时游戏没有暂停');
+        if (modal) { modal.success({ confirm: false }); if (calls.applyUpdate) errors.push('点了「以后再说」还是重启了'); modal.success({ confirm: true }); if (calls.applyUpdate !== 1) errors.push('点了「重启」没有换新版'); }
+      }
     }
     frames(30);
     // 贴图要缓存：如果每一帧都在新建画布（缓存失效），真机上会又卡又费内存

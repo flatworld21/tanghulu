@@ -17,6 +17,7 @@ const SHARE_IMG = 'images/share.png';
 const SHARE_TITLE = '这串糖葫芦我分好了，你能过几关？🍡';
 
 const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+let hideGame = null; // 游戏自己的「切到后台」处理（会暂停），更新弹窗也用它
 const canvas = wx.createCanvas(); // 第一次创建的是上屏画布
 
 // 顶部避开刘海和右上角「胶囊」按钮，底部避开 iPhone 横条
@@ -98,7 +99,7 @@ const game = TH.boot({
   onQuery: fn => { if (wx.onShow) wx.onShow(r => fn((r && r.query) || {})); },
   copy,
   rewardedAd: AD_UNIT_ID ? showRewarded : null,
-  onHide: fn => wx.onHide(fn),
+  onHide: fn => { hideGame = fn; wx.onHide(fn); },
   raf: f => requestAnimationFrame(f),
   now: () => Date.now(),
   onTouch: h => {
@@ -115,4 +116,13 @@ GameGlobal.__THGAME = game; // 方便在开发者工具控制台调试
 wx.showShareMenu({ withShareTicket: true, menus: ['shareAppMessage', 'shareTimeline'] });
 wx.onShareAppMessage(() => ({ title: SHARE_TITLE, imageUrl: SHARE_IMG }));
 if (wx.onShareTimeline) wx.onShareTimeline(() => ({ title: '糖葫芦分分乐：把果子分好类，串成糖葫芦！', imageUrl: SHARE_IMG }));
+/* ----- 发了新版本：微信在后台下好后问一声，点「重启」马上用新版；不点就下次打开再换（以前只能等下次冷启动，修好的问题玩家当次还会遇到） ----- */
+const upd = wx.getUpdateManager ? wx.getUpdateManager() : null;
+if (upd) upd.onUpdateReady(() => {
+  if (hideGame) hideGame(); // 正在玩就先暂停，弹窗挡着时不走时间
+  wx.showModal({
+    title: '有新版本', content: '新版本已经下载好，重启一下就能用。正在玩的这一局可能要重新开始。', confirmText: '重启', cancelText: '以后再说',
+    success: r => { if (r.confirm) upd.applyUpdate(); }
+  });
+});
 wx.setKeepScreenOn({ keepScreenOn: true });
