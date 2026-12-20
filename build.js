@@ -46,4 +46,12 @@ write(R('wxgame/js/th.js'), '// 由 build.js 从 src/game.js 生成，请勿直�
 if (fs.existsSync(R('android'))) {
   write(R('android/app/src/main/assets/index.html'), html);
 }
+// 剪贴板、好友排行榜的接口：内测或排行榜开关打开才打进微信包（说明见 wx-extra/extra.js）
+{
+  const f = R('wxgame/game.js'), s = fs.readFileSync(f, 'utf8'), on = /const (BETA|RANK) = true/.test(s), to = R('wxgame/js/extra.js');
+  const s2 = s.replace(/const EXTRA = .*?; \/\//, () => `const EXTRA = ${on ? "require('./js/extra.js')" : 'wx.__extra || {}'}; //`);
+  if (!/const EXTRA = /.test(s)) throw new Error('wxgame/game.js 里找不到 EXTRA 那一行');
+  if (s2 !== s) fs.writeFileSync(f, s2);
+  if (on) fs.copyFileSync(R('wx-extra/extra.js'), to); else fs.rmSync(to, { force: true });
+}
 console.log(`构建完成 v${ver} (${stamp})  网页 ${(html.length / 1024).toFixed(0)}KB`);

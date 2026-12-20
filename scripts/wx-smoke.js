@@ -34,6 +34,8 @@ function run(lang, phone0, seed) {
     __smoke: true, getOpenDataContext: () => ({ canvas: mkCanvas(), postMessage: () => count('rankMsg') }), authorize: o => (rnd() < 0.8 ? o.success && o.success() : o.fail && o.fail()),
   };
   global.wx = new Proxy(base, { get: (t, p) => p in t ? t[p] : (() => { count(String(p)); }) });
+  const EX = path.join(__dirname, '..', 'wx-extra', 'extra.js'); // 平时不打进包的剪贴板、好友排行榜，体检时塞进去一起跑
+  if (require('fs').existsSync(EX)) { delete require.cache[require.resolve(EX)]; base.__extra = require(EX); }
   global.GameGlobal = {}; global.requestAnimationFrame = f => { rafQ.push(f); };
   const realNow = Date.now, realErr = console.error; Date.now = () => clock;
   console.error = (...a) => errors.push(a.map(x => x && x.stack || String(x)).join(' ').slice(0, 600));

@@ -65,14 +65,9 @@ function shareCard(s) {
   } catch (e) { return SHARE_IMG; }
 }
 
-/* ----- 剪贴板：后台隐私指引未声明「剪切板」时会失败，改为弹窗显示内容 ----- */
-function copy(text, ok) {
-  wx.setClipboardData({
-    data: text,
-    success: () => ok && ok(),
-    fail: () => wx.showModal({ title: '请截图发给开发者', content: text.slice(0, 600), showCancel: false })
-  });
-}
+/* ----- 剪贴板（内测版「复制内测数据」用）：代码在 wx-extra/extra.js，内测开关打开时 build.js 才打进包里。
+   平时包里不留这些接口：微信会扫代码，扫到了就要在隐私保护指引里声明（wx.__extra 是自动体检塞进来的） ----- */
+const EXTRA = wx.__extra || {}; // 这一行由 build.js 改写
 
 /* ----- 音效：基础库 2.19+ 才有 WebAudio，没有就静音运行 ----- */
 function audio() {
@@ -103,7 +98,7 @@ const game = TH.boot({
   // 从好友的分享卡片打开：卡片里的 query（好友挑战）
   query: () => { try { return (wx.getLaunchOptionsSync && wx.getLaunchOptionsSync().query) || {}; } catch (e) { return {}; } },
   onQuery: fn => { if (wx.onShow) wx.onShow(r => fn((r && r.query) || {})); },
-  copy,
+  copy: EXTRA.copy || (() => {}),
   rewardedAd: AD_UNIT_ID ? showRewarded : null,
   onHide: fn => { hideGame = fn; wx.onHide(fn); },
   raf: f => requestAnimationFrame(f),
