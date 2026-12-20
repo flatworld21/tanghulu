@@ -7,16 +7,17 @@ const path = require('path');
 const ENTRY = path.join(__dirname, '..', 'wxgame', 'game.js');
 const STEPS = +process.argv[2] || 6000;
 
-function run(lang, phone, seed) {
+function run(lang, phone0, seed) {
+  const phone = Object.assign({}, phone0); // 中途会改窗口大小，别动到原来的
   let s = seed; const rnd = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-  const errors = [], calls = {}, store = {}, touch = {}; let rafQ = [], clock = 1.7e12, hideFn = null, updReady = null, modal = null;
+  const errors = [], calls = {}, store = {}, touch = {}; let rafQ = [], clock = 1.7e12, hideFn = null, updReady = null, modal = null, resizeFn = null, mainCv = null;
   const count = k => { calls[k] = (calls[k] || 0) + 1; };
   // 假画布：所有绘图调用都吞掉，只保证不抛错
   const mkCtx = cv => { const st = { canvas: cv }; return new Proxy(st, {
     get: (t, p) => p in t ? t[p] : p === 'measureText' ? (x => ({ width: String(x).length * 8 })) :
       /^create.*Gradient$/.test(String(p)) ? (() => ({ addColorStop() { } })) : p === 'getImageData' ? (() => ({ data: [] })) : (() => { }),
     set: (t, p, v) => { t[p] = v; return true; } }); };
-  const mkCanvas = () => { count('canvas'); const cv = { width: 300, height: 150 }; let c = null; cv.getContext = () => c || (c = mkCtx(cv)); return cv; };
+  const mkCanvas = () => { count('canvas'); const cv = { width: 300, height: 150 }; if (!mainCv) mainCv = cv; let c = null; cv.getContext = () => c || (c = mkCtx(cv)); return cv; };
   const base = {
     getWindowInfo: () => ({ windowWidth: phone.w, windowHeight: phone.h, pixelRatio: 3, safeArea: { top: phone.top, bottom: phone.h - phone.bottom } }),
     getSystemInfoSync: () => ({ windowWidth: phone.w, windowHeight: phone.h, pixelRatio: 3, language: lang, safeArea: { top: phone.top, bottom: phone.h - phone.bottom } }),
@@ -25,7 +26,7 @@ function run(lang, phone, seed) {
     createCanvas: mkCanvas,
     getStorageSync: k => store[k], setStorageSync: (k, v) => { if (typeof v !== 'string') errors.push('存档不是字符串'); store[k] = v; },
     onTouchStart: f => touch.start = f, onTouchMove: f => touch.move = f, onTouchEnd: f => touch.end = f, onTouchCancel: f => touch.cancel = f,
-    onHide: f => hideFn = f,
+    onHide: f => hideFn = f, onWindowResize: f => resizeFn = f,
     getUpdateManager: () => ({ onUpdateReady: f => updReady = f, applyUpdate: () => count('applyUpdate') }), showModal: o => { count('showModal'); modal = o; },
     setClipboardData: o => { count('copy'); rnd() < 0.5 ? o.success && o.success() : o.fail && o.fail(); },
     createWebAudioContext: undefined, createRewardedVideoAd: undefined, onShareTimeline: () => { },
@@ -82,6 +83,22 @@ function run(lang, phone, seed) {
       if (G.GM.state !== 'end') { errors.push('第二阶段没能打到结算页，停在 ' + game.state()); break; }
       seen.end = (seen.end || 0) + 1;
       for (let k = 0; k < 40 && !errors.length; k++) { frames(1 + Math.floor(rnd() * 120)); const st = game.state(); seen[st] = (seen[st] || 0) + 1; const ui = G.ui(); if (ui.length) tap(ui[Math.floor(rnd() * ui.length)]); }
+    }
+    // 玩到一半窗口变大小（折叠屏展开 / 合上、电脑版微信拉窗口）：画布跟着变，按钮都在屏幕里；变回来后按钮回到原位
+    if (!errors.length) {
+      if (game.state() === 'ad') G.closeAd(false);
+      const place = () => G.ui().map(b => { const p = G.toScreen(b.x, b.y), q = G.toScreen(b.x + b.w, b.y + b.h); return { id: b.id, x: p.x, y: p.y, r: q.x, b: q.y }; });
+      const size = (w, h, n) => { // 微信给的参数有 {size:{…}} 和直接给两种写法，都试
+        phone.w = w; phone.h = h; resizeFn(n % 2 ? { windowWidth: w, windowHeight: h } : { size: { windowWidth: w, windowHeight: h } }); frames(3);
+        if (mainCv.width !== w * 2 || mainCv.height !== h * 2) errors.push('窗口变成 ' + w + '×' + h + ' 后画布是 ' + mainCv.width + '×' + mainCv.height);
+        for (const b of place()) if (b.x < -1 || b.y < -1 || b.r > w + 1 || b.b > h + 1) { errors.push('窗口变成 ' + w + '×' + h + ' 后按钮出屏：' + b.id); break; }
+      };
+      if (!resizeFn) errors.push('没有监听窗口大小变化（onWindowResize）');
+      else for (const where of ['play', 'menu']) {
+        G.goMenu(); frames(3); if (where === 'play') { if (G.startRun) G.startRun(); else G.startGame('level', 1); } frames(60);
+        const a = place(); size(720, 800, 0); size(360, 780, 1); size(1100, 700, 0); size(phone0.w, phone0.h, 1);
+        const b = place(); for (const q of a) { const r = b.find(u => u.id === q.id); if (r && (Math.abs(r.x - q.x) > 2 || Math.abs(r.y - q.y) > 2)) { errors.push('窗口变回来后按钮没回原位：' + where + ' ' + q.id); break; } }
+      }
     }
     // 新版本下载好：游戏要先暂停再弹窗；点「以后再说」不重启，点「重启」才换新版
     if (!errors.length) {

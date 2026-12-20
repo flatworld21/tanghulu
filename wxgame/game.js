@@ -16,16 +16,22 @@ const BETA = false;
 const SHARE_IMG = 'images/share.png';
 const SHARE_TITLE = '这串糖葫芦我分好了，你能过几关？🍡';
 
-const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
 let hideGame = null; // 游戏自己的「切到后台」处理（会暂停），更新弹窗也用它
 const canvas = wx.createCanvas(); // 第一次创建的是上屏画布
 
 // 顶部避开刘海和右上角「胶囊」按钮，底部避开 iPhone 横条
-let menuBtn = null;
-try { menuBtn = wx.getMenuButtonBoundingClientRect(); } catch (e) {}
-const sa = info.safeArea || { top: 0, bottom: info.windowHeight };
-const safeTop = Math.max(sa.top || 0, menuBtn && menuBtn.bottom ? menuBtn.bottom + 6 : 0);
-const safeBottom = Math.max(0, info.windowHeight - (sa.bottom || info.windowHeight));
+// 启动时量一次；折叠屏展开 / 合上、电脑版微信拉窗口时再量一次（z 是微信给的新窗口大小）
+let winW, winH, dpr, safeTop, safeBottom;
+function measure(z) {
+  const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+  let menuBtn = null;
+  try { menuBtn = wx.getMenuButtonBoundingClientRect(); } catch (e) {}
+  const sa = info.safeArea || { top: 0, bottom: info.windowHeight };
+  winW = (z && z.windowWidth) || info.windowWidth; winH = (z && z.windowHeight) || info.windowHeight; dpr = Math.min(info.pixelRatio || 2, 2);
+  safeTop = Math.max(sa.top || 0, menuBtn && menuBtn.bottom ? menuBtn.bottom + 6 : 0);
+  safeBottom = Math.max(0, info.windowHeight - (sa.bottom || info.windowHeight));
+}
+measure();
 
 /* ----- 激励视频广告 ----- */
 let rewarded = null, rewardedCb = null;
@@ -83,8 +89,8 @@ const game = TH.boot({
   canvas,
   font: 'sans-serif',
   createCanvas: () => wx.createCanvas(),
-  size: () => ({ w: info.windowWidth, h: info.windowHeight, dpr: Math.min(info.pixelRatio || 2, 2), st: safeTop, sb: safeBottom }),
-  onResize: null,
+  size: () => ({ w: winW, h: winH, dpr, st: safeTop, sb: safeBottom }),
+  onResize: fn => { if (wx.onWindowResize) wx.onWindowResize(r => { measure(r && (r.size || r)); fn(); }); },
   load: k => { try { return wx.getStorageSync(k) || null; } catch (e) { return null; } },
   save: (k, v) => { try { wx.setStorageSync(k, v); } catch (e) {} },
   audio,
