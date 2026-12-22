@@ -290,7 +290,7 @@ function startGame(mode,lvl,chal){
   GM.mode=mode;GM.lvl=mode==='daily'?0:Math.max(1,lvl||save.lvl+1);GM.state='play';GM.end=null;
   GM.chal=mode==='level'&&chal?true:false;if(GM.chal)stat().chal=(stat().chal||0)+1;
   markDay();persist();
-  const dn=parseInt(todayStr().replace(/-/g,''),10);
+  GM.day=todayStr();const dn=parseInt(GM.day.replace(/-/g,''),10);
   let spec=mode==='daily'?dailySpec(dn):levelSpec(GM.lvl),L=deal(spec,mode==='daily'?dn:GM.lvl);
   while(!L&&spec.colors>2){spec=Object.assign({},spec,{colors:spec.colors-1});L=deal(spec,GM.lvl+7)} // 兜底：理论上用不到
   GM.spec=spec;GM.start=L.sticks.map(s=>s.slice());GM.extra=false;GM.paid=false;
@@ -353,7 +353,7 @@ function finish(){
   GM.state='end';GM.sel=-1;GM.hint=null;
   const sp=GM.spec;let earn=0,first=false,title=tr('过关啦！','Level clear!');
   if(!GM.paid){GM.paid=true;stat().wins++;
-    if(GM.mode==='daily'){title=tr('挑战完成！','Challenge done!');stat().dailyWins++;const d=todayStr();if(!(save.daily.d===d&&save.daily.done)){save.daily={d,done:true};earn=30;first=true}else earn=5}
+    if(GM.mode==='daily'){title=tr('挑战完成！','Challenge done!');stat().dailyWins++;const d=todayStr();if(GM.day===d&&!(save.daily.d===d&&save.daily.done)){save.daily={d,done:true};earn=30;first=true}else earn=5} /* 昨天开的题过了零点才打完：不算今天的 */
     else if(GM.chal){title=tr('挑战成功！','You did it too!');earn=5;stat().chalWin=(stat().chalWin||0)+1}
     else{first=GM.lvl>save.lvl;earn=first?10+(sp.hidden?5:0)+(GM.lvl%10===0?10:0):3;save.lvl=Math.max(save.lvl,GM.lvl);if(!save.tut)save.tut=true}
   }
