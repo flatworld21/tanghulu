@@ -168,7 +168,7 @@ const SAVE_DEF=JSON.parse(JSON.stringify(save));
 try{const s=JSON.parse(PF.load(SKEY)||'null');if(s){FRESH=false;const st=Object.assign({},save.st,s.st||{});save=Object.assign(save,s);save.st=st}}catch(e){}
 // 存档可能被改坏或来自旧版本：对象 / 列表 / 数字类型不对的，换回默认值（防止开不了局）
 (function fixSave(o,d){for(const k in d){const dv=d[k],v=o[k];if(Array.isArray(dv)){if(!Array.isArray(v))o[k]=JSON.parse(JSON.stringify(dv))}else if(dv&&typeof dv==='object'){if(!v||typeof v!=='object'||Array.isArray(v))o[k]=JSON.parse(JSON.stringify(dv));else fixSave(v,dv)}else if(typeof dv==='number'&&(typeof v!=='number'||!isFinite(v)))o[k]=dv}})(save,SAVE_DEF);
-if(save.gift&&(typeof save.gift!=='object'||typeof save.gift.d!=='string'))save.gift=null;
+if(save.gift&&(typeof save.gift!=='object'||typeof save.gift.d!=='string'||!(save.gift.n>=0)||save.gift.n!==Math.floor(save.gift.n)))save.gift=null;
 function persist(){try{PF.save(SKEY,JSON.stringify(save))}catch(e){}}
 const stat=()=>save.st;
 function markDay(){const d=todayStr(),s=stat();if(!s.first)s.first=d;if(s.days.indexOf(d)<0){s.days.push(d);if(s.days.length>60)s.days.shift()}}
@@ -324,8 +324,8 @@ function move(a,b){
   const n=Math.min(visRun(A),CAP-B.length),moved=[];
   for(let i=0;i<n;i++){const k=A.length-1,pos=fruitPos(a,k,pa,t),f=A.pop();f.fx=pos.x;f.fy=pos.y;f.at=-i*0.25;f.arc=34+Math.abs(pa.x-pb.x)*0.08+(pa.row!==pb.row?20:0);B.push(f);moved.push(f)}
   let rev=null;if(A.length&&A[A.length-1].h){rev=A[A.length-1];rev.h=false;const q=B2S(pa.x,pa.yb-(A.length-1)*FS,g);ring(q.x,q.y,26,'#d9bfff')}
-  GM.hist.push({a,b,n,rev});GM.moves++;stat().moves++;GM.hint=null;GM.sel=-1;sMove(n);vib(8);
-  if(stickDone(b)){GM.doneT[b]=t;const c=FRUITS[B[0].t].c,q=B2S(pb.x,pb.yb-1.5*FS,g),y=q.y;burst(q.x,y,c,22,220);burst(q.x,y,'#ffe9a8',12,160);ring(q.x,y,60,'#ffe9a8');sDone();vib(25)}
+  GM.hist.push({a,b,n,rev});if(GM.plan){const m0=GM.plan.m[0];if(m0&&m0[0]===a&&m0[1]===b&&n===Math.min(topRun(st[a]),CAP-st[b].length)){GM.plan.m.shift();GM.plan.k=JSON.stringify(ints())}else GM.plan=null}GM.moves++;stat().moves++;GM.hint=null;GM.sel=-1;sMove(n);vib(8);
+  if(stickDone(b)){{const un=B.filter(f=>f.h);if(un.length){un.forEach(f=>f.h=false);GM.hist[GM.hist.length-1].un=un}} /* 盲盒关：串齐了就把还盖着的果子翻开，不留问号 */GM.doneT[b]=t;const c=FRUITS[B[0].t].c,q=B2S(pb.x,pb.yb-1.5*FS,g),y=q.y;burst(q.x,y,c,22,220);burst(q.x,y,'#ffe9a8',12,160);ring(q.x,y,60,'#ffe9a8');sDone();vib(25)}
   if(isDone(ints())){GM.winT=0.001;GM.sel=-1;happy()}
   else if(!hasMove(ints())){stat().stuck++;toast(tr('没有能走的了\n试试悔棋，或者加一根签','No moves left\nTry Undo or add a skewer'))}
   refreshTut();
@@ -333,7 +333,7 @@ function move(a,b){
 }
 function undo(){
   const h=GM.hist.pop();if(!h)return false;const g=geo(),t=PF.now()/1000,pa=stickXY(h.a,g),pb=stickXY(h.b,g),A=GM.sticks[h.a],B=GM.sticks[h.b];
-  if(h.rev)h.rev.h=true;delete GM.doneT[h.b];
+  if(h.rev)h.rev.h=true;if(h.un)h.un.forEach(f=>f.h=true);delete GM.doneT[h.b];
   const tmp=[];for(let i=0;i<h.n;i++){const k=B.length-1,pos=fruitPos(h.b,k,pb,t),f=B.pop();f.fx=pos.x;f.fy=pos.y;f.at=0;f.arc=30;tmp.push(f)}
   while(tmp.length)A.push(tmp.shift());
   GM.sel=-1;GM.hint=null;refreshTut();tone(360,0.1,'triangle',0.14,520);return true;
@@ -403,12 +403,15 @@ function claimGift(){const i=giftInfo();if(i.claimed)return;save.gift={d:todaySt
   toast(tr('每日礼包 🍬+'+i.amt+'！连续第 '+i.day+' 天，明天更多','Daily gift 🍬+'+i.amt+'! Day '+i.day+' streak, more tomorrow'))}
 
 /* ================= 道具：u 悔棋 / h 提示 / k 加一根签 ================= */
+/* 提示照着一条算好的路线一步步给：以前每次都重新算、只取第一步，个别关会让玩家把同一串果子来回挪，白扣提示。玩家没照着走（或悔棋、加签）才重算 */
+function nextHint(){const st=ints(),k=JSON.stringify(st);const c=GM.plan&&GM.plan.k===k&&GM.plan.m.length?GM.plan.m:null,f=solve(st,80000),m=f&&f.length&&(!c||f.length<c.length)?f.slice():c; /* 重新算出更短的路线才换，剩下的步数只减不增，不会打转 */if(!m){GM.plan=null;return null}GM.plan={k,m};return m[0]}
 function useProp(p){
   if(GM.state!=='play'||GM.winT)return;
+  if(p==='h'&&GM.hint)return; /* 提示还亮着，再点不重复扣 */
   if(p==='u'&&!GM.hist.length){toast(tr('还没有可以悔的棋','Nothing to undo yet'));return}
   if(p==='k'&&GM.extra){toast(tr('每关只能加一根签','Only one extra skewer per level'));return}
   let sol=null;
-  if(p==='h'){sol=solve(ints(),80000);if(!sol||!sol.length){toast(tr('这样走下去过不了关\n先悔棋，或者加一根签','This position can\'t be solved\nUndo first, or add a skewer'));return}}
+  if(p==='h'){sol=nextHint();sol=sol?[sol]:null;if(!sol||!sol.length){toast(tr('这样走下去过不了关\n先悔棋，或者加一根签','This position can\'t be solved\nUndo first, or add a skewer'));return}}
   if(save.props[p]<=0){
     if(save.coins<PRICE[p]){if(FREE){toast(tr('糖果不够啦（过关和每日礼包都会送）','Not enough candy (earn it by clearing levels)'));return}showAd('prop',()=>{save.props[p]++;persist();toast(tr('获得 1 个道具，再点一次使用','Got 1 item, tap again to use it'))});return}
     save.coins-=PRICE[p];save.props[p]++;toast(tr('花费 🍬'+PRICE[p]+' 购买成功','Bought for 🍬'+PRICE[p]));
@@ -612,7 +615,7 @@ function drawProps(){
     const badge=c>0?{t:String(c),c:'#ff5d6c'}:save.coins>=PRICE[p]?{t:'🍬'+PRICE[p],c:'#ffb02e',tc:'#5a3200'}:{t:FREE?'🍬'+PRICE[p]:'📺',c:FREE?'#9aa7b5':'#ffb02e'};
     button('prop'+p,x0+i*(bw+gap),H-68,bw,52,it[2],{icon:it[1],r:16,style:p==='k'&&GM.extra?'lock':'prop',border:true,badge:p==='k'&&GM.extra?null:badge,fn:()=>useProp(p)});
   });
-  button('propR',x0+3*(bw+gap),H-68,bw,52,tr('重来','Restart'),{icon:'🔄',r:16,style:'prop',border:true,fn:restart});
+  button('propR',x0+3*(bw+gap),H-68,bw,52,tr('重来','Restart'),{icon:'🔄',r:16,style:'prop',border:true,fn:()=>{if(askRestart())restart();else toast(tr('再点一次：确定重来','Tap again to restart'))}});
 }
 // 主页上那串晃来晃去的糖葫芦
 function menuSkewer(x,y,t){
@@ -784,10 +787,10 @@ layout();initAmb();goMenu();
 // 平台要求新玩家直接进入游戏（PF.directPlay）：第一次打开跳过主页，直接开第 1 关
 if(PF.directPlay&&FRESH)startGame('level',1);
 if(PF.onResize)PF.onResize(layout);
-if(PF.onHide)PF.onHide(()=>{touchId=null;press=null;pause()});
+if(PF.onHide)PF.onHide(()=>{touchId=null;press=null;if(GM.state==='play'&&GM.winT)finish(); /* 过关动画那不到 1 秒里切走：先结算，免得被系统关掉后白过 */pause()});
 PF.raf(frame);
 // 自动化测试 / 录视频用：按求解器走一步（走死了就重来）
-function botMove(){if(GM.state!=='play'||GM.winT)return null;const s=solve(ints(),80000);if(!s||!s.length){restart();return null}return s[0]}
+function botMove(){if(GM.state!=='play'||GM.winT)return null;const s=nextHint();if(!s){restart();return null}return s}
 function botStep(){const m=botMove();if(!m)return false;GM.sel=-1;tapStick(m[0]);tapStick(m[1]);return true}
 return {back,pause,
   state:()=>GM.state, // 给平台外壳判断是否在游戏中
