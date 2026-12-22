@@ -257,8 +257,11 @@ const FS=46; // 相邻两个果子的间距
 function geo(){
   const n=GM.sticks.length,rows=n<=7?1:2,per=rows===1?n:Math.ceil(n/2),sw=Math.min(64,(W-16)/per),rh=CAP*FS+64;
   const aT=96,aB=H-96,tot=rows*rh+(rows-1)*10;
-  return{n,rows,per,sw,rh,y0:aT+Math.max(0,(aB-aT-tot)/2)};
+  /* S：签子少的关把整块放大（最多 1.5 倍），不让它缩在屏幕中间；画的时候整块按 S 放大，B2S 把棋盘上的位置换成屏幕上的位置 */
+  const y0=aT+Math.max(0,(aB-aT-tot)/2),S=Math.max(1,Math.min(1.5,(W-16)/(per*sw),(aB-aT-40)/tot));
+  return{n,rows,per,sw,rh,y0,S,cy:y0+tot/2};
 }
+const B2S=(x,y,g)=>({x:W/2+(x-W/2)*g.S,y:g.cy+(y-g.cy)*g.S});
 function stickXY(i,g){
   g=g||geo();const row=i<g.per?0:1,cnt=row===0?g.per:g.n-g.per,k=row===0?i:i-g.per;
   const yb=g.y0+row*(g.rh+10)+g.rh-34; // 最底下那个果子的中心
@@ -321,9 +324,9 @@ function move(a,b){
   const g=geo(),t=PF.now()/1000,pa=stickXY(a,g),pb=stickXY(b,g),A=GM.sticks[a],B=GM.sticks[b];
   const n=Math.min(visRun(A),CAP-B.length),moved=[];
   for(let i=0;i<n;i++){const k=A.length-1,pos=fruitPos(a,k,pa,t),f=A.pop();f.fx=pos.x;f.fy=pos.y;f.at=-i*0.25;f.arc=34+Math.abs(pa.x-pb.x)*0.08+(pa.row!==pb.row?20:0);B.push(f);moved.push(f)}
-  let rev=null;if(A.length&&A[A.length-1].h){rev=A[A.length-1];rev.h=false;ring(pa.x,pa.yb-(A.length-1)*FS,26,'#d9bfff')}
+  let rev=null;if(A.length&&A[A.length-1].h){rev=A[A.length-1];rev.h=false;const q=B2S(pa.x,pa.yb-(A.length-1)*FS,g);ring(q.x,q.y,26,'#d9bfff')}
   GM.hist.push({a,b,n,rev});GM.moves++;stat().moves++;GM.hint=null;GM.sel=-1;sMove(n);vib(8);
-  if(stickDone(b)){GM.doneT[b]=t;const c=FRUITS[B[0].t].c,y=pb.yb-1.5*FS;burst(pb.x,y,c,22,220);burst(pb.x,y,'#ffe9a8',12,160);ring(pb.x,y,60,'#ffe9a8');sDone();vib(25)}
+  if(stickDone(b)){GM.doneT[b]=t;const c=FRUITS[B[0].t].c,q=B2S(pb.x,pb.yb-1.5*FS,g),y=q.y;burst(q.x,y,c,22,220);burst(q.x,y,'#ffe9a8',12,160);ring(q.x,y,60,'#ffe9a8');sDone();vib(25)}
   if(isDone(ints())){GM.winT=0.001;GM.sel=-1;happy()}
   else if(!hasMove(ints())){stat().stuck++;toast(tr('没有能走的了\n试试悔棋，或者加一根签','No moves left\nTry Undo or add a skewer'))}
   refreshTut();
@@ -414,7 +417,7 @@ function useProp(p){
   save.props[p]--;stat().props[p]++;
   if(p==='u'){undo();GM.usedU++}
   else if(p==='h'){GM.hint={a:sol[0][0],b:sol[0][1]};GM.sel=-1;GM.usedH++;tone(880,0.15,'sine',0.14,1320)}
-  else{GM.extra=true;GM.sticks.push([]);GM.hint=null;const g=geo(),q=stickXY(GM.sticks.length-1,g);ring(q.x,q.yb-1.5*FS,70,'#ffe9a8');tone(300,0.3,'sine',0.18,600);toast(tr('多了一根空签！','One more empty skewer!'))}
+  else{GM.extra=true;GM.sticks.push([]);GM.hint=null;const g=geo(),q0=stickXY(GM.sticks.length-1,g),q=B2S(q0.x,q0.yb-1.5*FS,g);ring(q.x,q.y,70,'#ffe9a8');tone(300,0.3,'sine',0.18,600);toast(tr('多了一根空签！','One more empty skewer!'))}
   persist();
 }
 
@@ -525,6 +528,7 @@ function glaze(x,yb,k,t){
 }
 function drawBoard(t){
   const g=geo(),fz=Math.min(40,g.sw-10),flying=[];
+  ctx.save();ctx.translate(W/2,g.cy);ctx.scale(g.S,g.S);ctx.translate(-W/2,-g.cy);
   // 草靶子（底座）
   for(let r=0;r<g.rows;r++){const cnt=r===0?g.per:g.n-g.per,p=stickXY(r===0?0:g.per,g),w=cnt*g.sw+10,y=p.yb+30;
     ctx.save();rr(W/2-w/2,y+4,w,16,8);ctx.fillStyle='rgba(0,0,0,.3)';ctx.fill();
@@ -543,12 +547,13 @@ function drawBoard(t){
     if(done){const dt=GM.doneT[i]?t-GM.doneT[i]:1;glaze(x,p.yb,Math.max(0,Math.min(1,dt/0.35)),t)}
   }
   for(const fq of flying)drawFruit(fq[0],fq[1].x,fq[1].y,fz*(1+0.12*Math.sin(Math.PI*fq[1].a)));
+  ctx.restore();
   // 新手引导：手指指着该点的那一串
   if(GM.tutHint&&GM.state==='play'&&!GM.winT){
     const i=GM.sel===GM.tutHint.a?GM.tutHint.b:GM.tutHint.a,p=stickXY(i,g),k=(t*1.2)%1;
-    txt(GM.sel<0?tr('点一下这串，拿起最上面的果子','Tap this skewer to pick up the top fruit'):tr('再点这串，把果子放过去','Now tap here to drop it'),W/2,g.y0-4,ZH?19:16,'#fff');
-    txt(tr('每串都是同一种果子就过关','Make every skewer one kind of fruit'),W/2,g.y0+20,14,'#ffe36e');
-    drawEmo('👆',p.x+6,p.yb+62+Math.sin(k*Math.PI)*10,40);
+    txt(GM.sel<0?tr('点一下这串，拿起最上面的果子','Tap this skewer to pick up the top fruit'):tr('再点这串，把果子放过去','Now tap here to drop it'),W/2,Math.max(84,B2S(0,g.y0,g).y-4),ZH?19:16,'#fff');
+    txt(tr('每串都是同一种果子就过关','Make every skewer one kind of fruit'),W/2,Math.max(84,B2S(0,g.y0,g).y-4)+24,14,'#ffe36e');
+    {const q=B2S(p.x+6,p.yb+56,g);drawEmo('👆',q.x,q.y+6+Math.sin(k*Math.PI)*10,40)}
   }
 }
 function drawFruit(f,x,y,z){
@@ -719,7 +724,7 @@ const toL=(x,y)=>({x:(x-OX)/S,y:(y-OY)/S});
 const inR=(b,p)=>p.x>=b.x-4&&p.x<=b.x+b.w+4&&p.y>=b.y-4&&p.y<=b.y+b.h+8;
 let touchId=null;
 function hitUI(p){for(let i=UI.length-1;i>=0;i--)if(inR(UI[i],p))return UI[i];return null}
-function hitStick(p){const g=geo();for(let i=0;i<g.n;i++){const q=stickXY(i,g);if(Math.abs(p.x-q.x)<=g.sw/2&&p.y>=q.top-34&&p.y<=q.yb+48)return i}return -1}
+function hitStick(p){const g=geo();p={x:W/2+(p.x-W/2)/g.S,y:g.cy+(p.y-g.cy)/g.S};for(let i=0;i<g.n;i++){const q=stickXY(i,g);if(Math.abs(p.x-q.x)<=g.sw/2&&p.y>=q.top-34&&p.y<=q.yb+48)return i}return -1}
 PF.onTouch({
   start(id,x,y){
     ac();if(touchId!==null)return;touchId=id;
@@ -789,7 +794,7 @@ return {back,pause,
   state:()=>GM.state, // 给平台外壳判断是否在游戏中
   // 以下仅供自动化测试
   dbg:{chal:()=>pendChal,GM,startGame,finish,useProp,showAd,closeAd,feedbackText,goMenu,shareInfo,botMove,botStep,restart,
-    stickCenter:i=>{const p=stickXY(i);return{x:p.x,y:p.yb-FS*1.5}},
+    stickCenter:i=>{const g=geo(),p=stickXY(i,g);return B2S(p.x,p.yb-FS*1.5,g)},
     getSave:()=>save,ui:()=>UI,tick:dt=>{update(dt||0.016);draw(PF.now()/1000,dt||0.016)},toScreen:(x,y)=>({x:x*S+OX,y:y*S+OY}),layout:()=>({H,S,OX,OY,SW,SH})}};
 }
 
