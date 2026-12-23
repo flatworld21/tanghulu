@@ -181,13 +181,17 @@ const tr=(zh,en)=>ZH?zh:en, fruitName=f=>ZH?f.n:f.ne;
 applyLang();
 
 /* ================= 音效（合成音，无需素材） ================= */
-let AC=null,audioOK=true;
+let AC=null,audioOK=true,acT=-1,acAt=0,acBad=0,acStk=0;
 function ac(){
   if(!audioOK)return null;
   if(!AC){try{AC=PF.audio()}catch(e){AC=null}if(!AC||!AC.createOscillator){audioOK=false;return null}}
-  try{if(AC.state!=='running'&&AC.resume)AC.resume()}catch(e){}
+  if(AC.state==='closed'){acReset();return audioOK?ac():null}
+  if(AC.state!=='running'){acT=-1;try{const p=AC.resume&&AC.resume();if(p&&p.catch)p.catch(()=>{})}catch(e){}}
+  else{const c=AC.currentTime,n=PF.now();if(c!==acT){acT=c;acAt=n}else if(n-acAt>1500&&acStk<3){acStk++;acReset();acBad--;return ac()}} // 写着在播、时钟却不走：换一个
   return AC;
 }
+// 接电话、看广告、切后台以后声音通道可能坏掉：换一个新的再试，坏了 6 次才当这台机器放不了声音（以前坏一次就一直没声音）
+function acReset(){const o=AC;AC=null;acT=-1;if(++acBad>5)audioOK=false;try{const p=o&&o.state!=='closed'&&o.close&&o.close();if(p&&p.catch)p.catch(()=>{})}catch(e){}}
 function tone(f,d,type,vol,f2,delay){
   if(save.mute)return;const a=ac();if(!a)return;
   try{
@@ -195,7 +199,7 @@ function tone(f,d,type,vol,f2,delay){
     o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
     g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol||0.2,t+0.012);g.gain.exponentialRampToValueAtTime(0.0001,t+d);
     o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+d+0.03);
-  }catch(e){audioOK=false}
+  }catch(e){acReset()}
 }
 const sClick=()=>tone(700,0.06,'triangle',0.1);
 const sSel=()=>tone(540,0.08,'sine',0.16,720);
