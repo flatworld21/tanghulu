@@ -280,7 +280,7 @@ function fruitPos(i,k,p,t){
 }
 
 /* ================= 流程 ================= */
-function goMenu(){GM.state='menu';GM.end=null;GM.sel=-1;GM.hint=null;layout();parts=[];texts=[]}
+function goMenu(){save.run=null;GM.state='menu';GM.end=null;GM.sel=-1;GM.hint=null;layout();parts=[];texts=[]}
 function mkFruit(t,h){return{t,h:!!h,fx:0,fy:0,at:1,arc:0,enter:false}}
 function build(src,hidden){ // 从整数关卡摆出果子，带「掉下来」的入场动画
   GM.sticks=src.map(s=>s.map((t,k)=>mkFruit(t,hidden&&k<s.length-1)));
@@ -290,7 +290,7 @@ function startGame(mode,lvl,chal){
   mode=mode==='daily'?'daily':'level';
   GM.mode=mode;GM.lvl=mode==='daily'?0:Math.max(1,lvl||save.lvl+1);GM.state='play';GM.end=null;
   GM.chal=mode==='level'&&chal?true:false;if(GM.chal)stat().chal=(stat().chal||0)+1;
-  markDay();persist();
+  save.run=null;markDay();persist();
   GM.day=todayStr();const dn=parseInt(GM.day.replace(/-/g,''),10);
   let spec=mode==='daily'?dailySpec(dn):levelSpec(GM.lvl),L=deal(spec,mode==='daily'?dn:GM.lvl);
   while(!L&&spec.colors>2){spec=Object.assign({},spec,{colors:spec.colors-1});L=deal(spec,GM.lvl+7)} // 兜底：理论上用不到
@@ -307,6 +307,32 @@ function resetBoard(){
   const src=GM.start.map(s=>s.slice());if(GM.extra)src.push([]);
   build(src,GM.spec.hidden);GM.sel=-1;GM.hist=[];GM.hint=null;GM.winT=0;GM.doneT={};GM.nudge={i:-1,t:0};
   refreshTut();
+}
+/* 玩到一半的这一关：切后台时存下走过的每一步，被系统关掉后再打开照着重走一遍接着玩（停在暂停页）。过关 / 回主页 / 开新关时清掉；每日挑战过了当天作废 */
+function saveRun(){
+  if((GM.state!=='play'&&GM.state!=='pause')||GM.winT||!GM.start)return;
+  save.run=GM.hist.length||GM.extra?{m:GM.mode,l:GM.lvl,ch:GM.chal?1:0,d:GM.day,x:GM.extra?1:0,h:GM.hist.map(h=>[h.a,h.b]),mv:GM.moves,t:GM.t,u:[GM.usedU,GM.usedH]}:null;
+}
+function resumeRun(r){
+  const N=v=>typeof v==='number'&&isFinite(v)&&v>=0,I=v=>N(v)&&v===Math.floor(v);
+  if(!r||typeof r!=='object'||(r.m!=='level'&&r.m!=='daily')||typeof r.d!=='string'||!/^\d{4}-\d\d-\d\d$/.test(r.d))return false;
+  if(r.m==='level'&&!(I(r.l)&&r.l>=1&&r.l<=9999))return false;
+  if(r.m==='daily'&&r.d!==todayStr())return false;
+  if(!I(r.mv)||r.mv>1e6||!N(r.t)||r.t>1e6||!Array.isArray(r.h)||r.h.length>3000||!Array.isArray(r.u)||r.u.length!==2||!r.u.every(v=>I(v)&&v<1e4))return false;
+  if(!r.h.every(m=>Array.isArray(m)&&m.length===2&&I(m[0])&&I(m[1])&&m[0]<40&&m[1]<40))return false;
+  const lvl=r.m==='daily'?0:r.l,dn=parseInt(r.d.replace(/-/g,''),10);
+  let spec=r.m==='daily'?dailySpec(dn):levelSpec(lvl),L=deal(spec,r.m==='daily'?dn:lvl);
+  while(!L&&spec.colors>2){spec=Object.assign({},spec,{colors:spec.colors-1});L=deal(spec,lvl+7)}
+  if(!L)return false;
+  const st=save.st,keep=[st.moves,st.stuck];let ok=true;
+  GM.mode=r.m;GM.lvl=lvl;GM.chal=r.m==='level'&&!!r.ch;GM.day=r.d;GM.end=null;GM.spec=spec;GM.start=L.sticks.map(s=>s.slice());GM.extra=!!r.x;GM.paid=false;GM.plan=null;
+  GM.state='play';resetBoard();
+  for(const m of r.h){if(m[0]>=GM.sticks.length||m[1]>=GM.sticks.length||!move(m[0],m[1])||GM.winT){ok=false;break}}
+  st.moves=keep[0];st.stuck=keep[1];GM.toast=null;parts=[];texts=[];
+  if(!ok){GM.winT=0;GM.sticks=[];GM.hist=[];GM.state='menu';return false}
+  for(const s of GM.sticks)for(const f of s){f.at=1;f.enter=false}GM.doneT={};
+  GM.moves=r.mv;GM.t=r.t;GM.usedU=r.u[0];GM.usedH=r.u[1];GM.sel=-1;GM.hint=null;
+  GM.state='pause';if(GM.chal)chalSeen[GM.lvl]=1;refreshTut();save.run=r;return true;
 }
 // 好友挑战：分享链接里的 c=L关卡号。只认合理范围内的整数
 function parseChal(q){const m=q&&typeof q.c==='string'&&q.c.match(/^L(\d{1,4})$/);if(!m)return null;const lvl=+m[1];return lvl>=1&&lvl<=9999?{lvl}:null}
@@ -358,7 +384,7 @@ function finish(){
     else if(GM.chal){title=tr('挑战成功！','You did it too!');earn=5;stat().chalWin=(stat().chalWin||0)+1}
     else{first=GM.lvl>save.lvl;earn=first?10+(sp.hidden?5:0)+(GM.lvl%10===0?10:0):3;save.lvl=Math.max(save.lvl,GM.lvl);if(!save.tut)save.tut=true}
   }
-  save.coins+=earn;persist();sWin();vib(60);
+  save.coins+=earn;save.run=null;persist();sWin();vib(60);
   for(let i=0;i<5;i++)burst(Math.random()*W,H*0.2+Math.random()*H*0.4,['#ffd166','#ff7b6b','#7ddf9a','#6fb8ff','#c59bff'][i],24,260);
   GM.end={title,earn,dbl:earn>0,moves:GM.moves,sec:Math.round(GM.t),next:GM.mode==='level'&&!GM.chal,first};
 }
@@ -760,7 +786,7 @@ function update(dt){
   if(GM.askT>0)GM.askT-=dt;if(GM.askH>0)GM.askH-=dt;
   for(const s of GM.sticks)for(const f of s)if(f.at<1)f.at=Math.min(1,f.at+dt/0.22);
   if(GM.state==='play'){
-    const s0=stat().sec;stat().sec+=dt;if(Math.floor(s0/15)!==Math.floor(stat().sec/15))persist();
+    const s0=stat().sec;stat().sec+=dt;if(Math.floor(s0/15)!==Math.floor(stat().sec/15)){saveRun();persist()}
     if(GM.winT){GM.winT+=dt;if(GM.winT>0.95)finish()}else GM.t+=dt;
   }
 }
@@ -784,11 +810,11 @@ function frame(){
 }
 
 /* ================= 启动 ================= */
-layout();initAmb();goMenu();
+layout();initAmb();{const run0=save.run;goMenu();if(run0&&!resumeRun(run0))goMenu()}
 // 平台要求新玩家直接进入游戏（PF.directPlay）：第一次打开跳过主页，直接开第 1 关
-if(PF.directPlay&&FRESH)startGame('level',1);
+if(PF.directPlay&&FRESH&&GM.state==='menu')startGame('level',1);
 if(PF.onResize)PF.onResize(layout);
-if(PF.onHide)PF.onHide(()=>{touchId=null;press=null;if(GM.state==='play'&&GM.winT)finish(); /* 过关动画那不到 1 秒里切走：先结算，免得被系统关掉后白过 */pause()});
+if(PF.onHide)PF.onHide(()=>{touchId=null;press=null;if(GM.state==='play'&&GM.winT)finish(); /* 过关动画那不到 1 秒里切走：先结算，免得被系统关掉后白过 */pause();saveRun();persist()});
 PF.raf(frame);
 // 自动化测试 / 录视频用：按求解器走一步（走死了就重来）
 function botMove(){if(GM.state!=='play'||GM.winT)return null;const s=nextHint();if(!s){restart();return null}return s}
