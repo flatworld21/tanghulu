@@ -459,7 +459,7 @@ function adLab(s){if(!FREE)return s;s=s.replace(/^📺 (看广告 · |看广告|
 // 平台有真实广告时调用 PF.rewardedAd；没有（或拉取失败）时显示模拟广告页
 function showAd(kind,cb){
   if(FREE){stat().ads[kind+'_free']=(stat().ads[kind+'_free']||0)+1;persist();if(cb)cb();return}
-  GM.ad={kind,cb,prev:GM.state,t:0,sim:false};GM.state='ad';
+  saveRun(); /* 真广告常常 15–30 秒，看的时候切后台被系统关掉，这一局也还在 */ GM.ad={kind,cb,prev:GM.state,t:0,sim:false};GM.state='ad';
   stat().ads[kind+'_show']=(stat().ads[kind+'_show']||0)+1;persist();
   if(PF.rewardedAd){
     // 回调：true 看完 / false 没看完 / null 平台没广告→模拟广告页 / 'noad' 平台拉不到广告且不允许发奖励
