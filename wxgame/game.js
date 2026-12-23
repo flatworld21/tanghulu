@@ -78,6 +78,19 @@ function audio() {
   return a && a.createOscillator ? a : null;
 }
 
+/* ----- 存档：读的时候偶尔会报错。先重试；还读不到就记下来，这次先不存盘，免得把老玩家当成新玩家、把原来的进度盖掉（确认里面是空的才写） ----- */
+const unread = {};
+function loadKey(k) {
+  for (let i = 0; i < 3; i++) try { return wx.getStorageSync(k) || null; } catch (e) {}
+  unread[k] = true; return null;
+}
+function saveKey(k, v) {
+  try {
+    if (unread[k]) { if (wx.getStorageSync(k)) return; delete unread[k]; }
+    wx.setStorageSync(k, v);
+  } catch (e) {}
+}
+
 const game = TH.boot({
   name: 'wx',
   beta: BETA,
@@ -88,8 +101,8 @@ const game = TH.boot({
   createCanvas: () => wx.createCanvas(),
   size: () => ({ w: winW, h: winH, dpr, st: safeTop, sb: safeBottom }),
   onResize: fn => { if (wx.onWindowResize) wx.onWindowResize(r => { measure(r && (r.size || r)); fn(); }); },
-  load: k => { try { return wx.getStorageSync(k) || null; } catch (e) { return null; } },
-  save: (k, v) => { try { wx.setStorageSync(k, v); } catch (e) {} },
+  load: loadKey,
+  save: saveKey,
   audio,
   vibrate: ms => {
     if (ms >= 60) wx.vibrateLong({});
