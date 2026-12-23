@@ -28,7 +28,9 @@ function measure(z) {
   try { menuBtn = wx.getMenuButtonBoundingClientRect(); } catch (e) {}
   const sa = info.safeArea || { top: 0, bottom: info.windowHeight };
   winW = (z && z.windowWidth) || info.windowWidth; winH = (z && z.windowHeight) || info.windowHeight; dpr = Math.min(info.pixelRatio || 2, 2);
-  safeTop = Math.max(sa.top || 0, menuBtn && menuBtn.bottom ? menuBtn.bottom + 6 : 0);
+  /* 胶囊位置偶尔拿不到（接口报错，或者刚启动时返回全 0）：按「状态栏下面 8、高 32」估一个，免得右上角的按钮被胶囊压住 */
+  const sb = info.statusBarHeight || sa.top || 20, capB = menuBtn && menuBtn.bottom > 0 && menuBtn.bottom < winH / 3 ? menuBtn.bottom : sb + 40;
+  safeTop = Math.max(sa.top || 0, capB + 6);
   safeBottom = Math.max(0, info.windowHeight - (sa.bottom || info.windowHeight));
 }
 measure();
