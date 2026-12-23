@@ -311,7 +311,7 @@ function resetBoard(){
 /* 玩到一半的这一关：切后台时存下走过的每一步，被系统关掉后再打开照着重走一遍接着玩（停在暂停页）。过关 / 回主页 / 开新关时清掉；每日挑战过了当天作废 */
 function saveRun(){
   if((GM.state!=='play'&&GM.state!=='pause')||GM.winT||!GM.start)return;
-  save.run=GM.hist.length||GM.extra?{m:GM.mode,l:GM.lvl,ch:GM.chal?1:0,d:GM.day,x:GM.extra?1:0,h:GM.hist.map(h=>[h.a,h.b]),mv:GM.moves,t:GM.t,u:[GM.usedU,GM.usedH]}:null;
+  save.run=GM.hist.length||GM.extra||GM.hint?{m:GM.mode,l:GM.lvl,ch:GM.chal?1:0,d:GM.day,x:GM.extra?1:0,h:GM.hist.map(h=>[h.a,h.b]),mv:GM.moves,t:GM.t,u:[GM.usedU,GM.usedH],hi:GM.hint?[GM.hint.a,GM.hint.b]:0}:null;
 }
 function resumeRun(r){
   const N=v=>typeof v==='number'&&isFinite(v)&&v>=0,I=v=>N(v)&&v===Math.floor(v);
@@ -333,6 +333,7 @@ function resumeRun(r){
   if(!ok){GM.winT=0;GM.sticks=[];GM.hist=[];GM.state='menu';return false}
   for(const s of GM.sticks)for(const f of s){f.at=1;f.enter=false}GM.doneT={};
   GM.moves=r.mv;GM.t=r.t;GM.usedU=r.u[0];GM.usedH=r.u[1];GM.sel=-1;GM.hint=null;
+  if(Array.isArray(r.hi)&&r.hi.length===2&&r.hi.every(v=>I(v)&&v<GM.sticks.length)&&canMove(ints(),r.hi[0],r.hi[1]))GM.hint={a:r.hi[0],b:r.hi[1]}; /* 花道具亮着的提示也接上 */
   GM.state='pause';if(GM.chal){chalSeen[GM.lvl]=1;if(pendChal&&pendChal.lvl===GM.lvl)pendChal=null}markDay();refreshTut();save.run=r;return true;
 }
 // 好友挑战：分享链接里的 c=L关卡号。只认合理范围内的整数
