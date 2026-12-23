@@ -326,13 +326,14 @@ function resumeRun(r){
   if(!L)return false;
   const st=save.st,keep=[st.moves,st.stuck];let ok=true;
   GM.mode=r.m;GM.lvl=lvl;GM.chal=r.m==='level'&&!!r.ch;GM.day=r.d;GM.end=null;GM.spec=spec;GM.start=L.sticks.map(s=>s.slice());GM.extra=!!r.x;GM.paid=false;GM.plan=null;
+  const mu=save.mute;save.mute=true; /* 重走的时候不出声、不震动 */
   GM.state='play';resetBoard();
   for(const m of r.h){if(m[0]>=GM.sticks.length||m[1]>=GM.sticks.length||!move(m[0],m[1])||GM.winT){ok=false;break}}
-  st.moves=keep[0];st.stuck=keep[1];GM.toast=null;parts=[];texts=[];
+  save.mute=mu;st.moves=keep[0];st.stuck=keep[1];GM.toast=null;parts=[];texts=[];
   if(!ok){GM.winT=0;GM.sticks=[];GM.hist=[];GM.state='menu';return false}
   for(const s of GM.sticks)for(const f of s){f.at=1;f.enter=false}GM.doneT={};
   GM.moves=r.mv;GM.t=r.t;GM.usedU=r.u[0];GM.usedH=r.u[1];GM.sel=-1;GM.hint=null;
-  GM.state='pause';if(GM.chal)chalSeen[GM.lvl]=1;refreshTut();save.run=r;return true;
+  GM.state='pause';if(GM.chal){chalSeen[GM.lvl]=1;if(pendChal&&pendChal.lvl===GM.lvl)pendChal=null}markDay();refreshTut();save.run=r;return true;
 }
 // 好友挑战：分享链接里的 c=L关卡号。只认合理范围内的整数
 function parseChal(q){const m=q&&typeof q.c==='string'&&q.c.match(/^L(\d{1,4})$/);if(!m)return null;const lvl=+m[1];return lvl>=1&&lvl<=9999?{lvl}:null}
