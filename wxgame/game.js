@@ -44,13 +44,25 @@ function initRewarded() {
   rewarded.onClose(res => finishAd(!res || res.isEnded));      // 看完才发奖励
   rewarded.onError(() => finishAd(null));                       // 没广告可播 -> 退回模拟页
 }
+// 先加载、加载好了才播（已经预加载好的会马上播）。最多等 6 秒，等不到就当没广告、走兜底页，之后也不会再弹出来：
+// 以前直接 show()，加载慢时游戏 8 秒后已经不等了，广告却又弹出来，看完也没有奖励
+const AD_LOAD_MS = 6000;
 function showRewarded(kind, cb) {
   initRewarded();
   if (!rewarded) { cb(null); return; }
   rewardedCb = cb;
-  // 广告真的播出来了告诉游戏一声，游戏就不再按 8 秒没反应算没广告（真广告常常 15–30 秒，以前看完奖励被丢掉）
-  const go = () => rewarded.show().then(() => { if (rewardedCb === cb) cb('start'); });
-  go().catch(() => rewarded.load().then(go).catch(() => finishAd(null)));
+  const t0 = Date.now(), waiting = () => rewardedCb === cb;
+  let playing = false;
+  const giveUp = () => { if (waiting() && !playing) finishAd(null); };
+  setTimeout(giveUp, AD_LOAD_MS);
+  const go = () => rewarded.load().then(() => {
+    if (!waiting()) return;
+    if (Date.now() - t0 > AD_LOAD_MS) { giveUp(); return; }
+    playing = true;
+    // 广告真的播出来了告诉游戏一声，游戏就不再按 8 秒没反应算没广告（真广告常常 15–30 秒，以前看完奖励被丢掉）
+    return rewarded.show().then(() => { if (waiting()) cb('start'); });
+  });
+  go().catch(() => { playing = false; if (waiting()) return go(); }).catch(() => { playing = false; giveUp(); });
 }
 initRewarded();
 
