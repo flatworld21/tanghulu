@@ -120,10 +120,20 @@ const game = TH.boot({
   now: () => Date.now(),
   onTouch: h => {
     const each = (e, fn) => { const ts = e.changedTouches || []; for (let i = 0; i < ts.length; i++) fn(ts[i]); };
-    wx.onTouchStart(e => each(e, t => h.start(t.identifier, t.clientX, t.clientY)));
+    // 系统偶尔漏发「抬手」（弹窗、分享页盖上来时）：下次按下时，不在「现在还按着的手指」名单里的旧手指算取消，免得一直占着、点不动
+    let live = [];
+    const drop = id => { live = live.filter(q => q !== id); };
+    wx.onTouchStart(e => {
+      const cs = e.changedTouches || [], ids = [], now = [];
+      for (let i = 0; i < cs.length; i++) ids.push(cs[i].identifier);
+      for (let i = 0; e.touches && i < e.touches.length; i++) now.push(e.touches[i].identifier);
+      const known = ids.length > 0 && ids.every(q => now.indexOf(q) >= 0); // 名单里连刚按下的都没有，就不信它
+      live.slice().forEach(q => { if (ids.indexOf(q) >= 0 || (known && now.indexOf(q) < 0)) { drop(q); h.cancel(q); } });
+      each(e, t => { live.push(t.identifier); h.start(t.identifier, t.clientX, t.clientY); });
+    });
     wx.onTouchMove(e => each(e, t => h.move(t.identifier, t.clientX, t.clientY)));
-    wx.onTouchEnd(e => each(e, t => h.end(t.identifier, t.clientX, t.clientY)));
-    wx.onTouchCancel(e => each(e, t => h.cancel(t.identifier)));
+    wx.onTouchEnd(e => each(e, t => { drop(t.identifier); h.end(t.identifier, t.clientX, t.clientY); }));
+    wx.onTouchCancel(e => each(e, t => { drop(t.identifier); h.cancel(t.identifier); }));
   }
 });
 GameGlobal.__THGAME = game; // 方便在开发者工具控制台调试

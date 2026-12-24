@@ -761,7 +761,7 @@ function hitUI(p){for(let i=UI.length-1;i>=0;i--)if(inR(UI[i],p))return UI[i];re
 function hitStick(p){const g=geo();p={x:W/2+(p.x-W/2)/g.S,y:g.cy+(p.y-g.cy)/g.S};for(let i=0;i<g.n;i++){const q=stickXY(i,g);if(Math.abs(p.x-q.x)<=g.sw/2&&p.y>=q.top-34&&p.y<=q.yb+48)return i}return -1}
 PF.onTouch({
   start(id,x,y){
-    ac();if(touchId!==null)return;touchId=id;
+    ac();/* 新手指直接接管：手掌搭着、两个拇指轮流点、漏了抬手都能接着玩 */touchId=id;press=null;
     const p=toL(x,y),b=hitUI(p);
     if(b){press={b,inside:true};return}
     if(GM.state!=='play')return;
