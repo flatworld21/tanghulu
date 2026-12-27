@@ -132,9 +132,13 @@ function run(lang, phone0, seed) {
 }
 
 const PHONES = [{ n: 'iPhone 刘海屏', w: 390, h: 844, top: 47, bottom: 34 }, { n: '小屏安卓', w: 360, h: 640, top: 24, bottom: 0 }, { n: '平板', w: 768, h: 1024, top: 20, bottom: 0 }, { n: '电脑宽屏', w: 1366, h: 768, top: 0, bottom: 0 }];
+// node scripts/wx-smoke.js 6000 3：只跑第 3 组（0–7，种子和全跑时一样），几组可以各开一个进程同时跑
+const ONLY = process.argv[3] == null ? -1 : +process.argv[3];
+if (ONLY !== -1 && !(ONLY >= 0 && ONLY < 8 && ONLY % 1 === 0)) { console.log('组号要在 0–7'); process.exit(1); }
 let fail = 0, i = 0;
 for (const lang of ['zh_CN', 'en']) for (const ph of PHONES) {
-  const r = run(lang, ph, 1000 + 77 * i++);
+  const gi = i++; if (ONLY >= 0 && gi !== ONLY) continue;
+  const r = run(lang, ph, 1000 + 77 * gi);
   const ok = !r.errors.length; if (!ok) fail++;
   console.log((ok ? '✔' : '✖') + ` ${lang} ${ph.n}  界面覆盖：${Object.keys(r.seen).join('/')}  点过 ${r.buttons} 种按钮  分享${r.calls.shareAppMessage || 0} 复制${r.calls.copy || 0} 震动${(r.calls.vibrateShort || 0) + (r.calls.vibrateLong || 0)} 画布${r.calls.canvas || 0}`);
   r.errors.slice(0, 3).forEach(e => console.log('   ' + e));
