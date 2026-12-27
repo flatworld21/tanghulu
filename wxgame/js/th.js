@@ -399,7 +399,7 @@ function tapStick(i){
 function finish(){
   GM.state='end';GM.sel=-1;GM.hint=null;
   const sp=GM.spec;let earn=0,first=false,title=tr('过关啦！','Level clear!');
-  if(!GM.paid){GM.paid=true;stat().wins++;
+  if(!GM.paid){GM.paid=true;stat().wins++;questBump('win',1);if(!GM.usedU&&!GM.usedH&&!GM.extra)questBump('clean',1);questBump('skewer',GM.sticks.filter(s=>s.length>=CAP).length);if(GM.mode==='daily'&&GM.day===todayStr())questBump('daily',1);
     if(GM.mode==='daily'){title=tr('挑战完成！','Challenge done!');stat().dailyWins++;const d=todayStr();if(GM.day===d&&!(save.daily.d===d&&save.daily.done)){save.daily={d,done:true};earn=30;first=true}else earn=5} /* 昨天开的题过了零点才打完：不算今天的 */
     else if(GM.chal){title=tr('挑战成功！','You did it too!');earn=5;stat().chalWin=(stat().chalWin||0)+1}
     else{first=GM.lvl>save.lvl;earn=first?10+(sp.hidden?5:0)+(GM.lvl%10===0?10:0):3;save.lvl=Math.max(save.lvl,GM.lvl);if(!save.tut)save.tut=true}
@@ -438,6 +438,51 @@ function shareInfo0(){
   const row=FRUITS.slice(0,levelSpec(Math.max(1,n)).colors).map(f=>f.e).join('');
   if(!ZH)return{title:'I cleared level '+n+' in Candy Skewers. How far can you get?',text:'🍡 Candy Skewers\nCleared level '+n+(GM.end?' in '+GM.end.moves+' moves':'')+'\n'+row+'\nHow far can you get?'};
   return{title:'我在糖葫芦分分乐闯到第 '+n+' 关，你能过几关？',text:'🍡《糖葫芦分分乐》\n闯到第 '+n+' 关'+(GM.end?'，这关用了 '+GM.end.moves+' 步':'')+'\n'+row+'\n你能过几关？'};
+}
+
+/* ================= 每日任务：每天 3 个（易 / 中 / 难，按日期挑，大家一样），完成马上发奖，三个全完成再送一份（和鲸喜泡泡、蓝莓叠叠消同一套） ================= */
+// k：win 过关 / clean 不用悔棋、提示、加签过关 / skewer 串好糖葫芦（过关时按这一关的串数算，悔棋再串不会多算） / daily 每日挑战过关
+const QPOOL=[
+  [{k:'win',n:2,zh:'过 2 关',en:'Clear 2 levels'},{k:'skewer',n:8,zh:'串好 8 串糖葫芦',en:'Finish 8 skewers'}],
+  [{k:'win',n:3,zh:'过 3 关',en:'Clear 3 levels'},{k:'clean',n:1,zh:'不用道具过 1 关',en:'1 clear with no items'},{k:'daily',n:1,zh:'完成今天的每日挑战',en:'Beat today\'s daily challenge'},{k:'skewer',n:18,zh:'串好 18 串糖葫芦',en:'Finish 18 skewers'}],
+  [{k:'win',n:5,zh:'过 5 关',en:'Clear 5 levels'},{k:'clean',n:2,zh:'不用道具过 2 关',en:'2 clears with no items'},{k:'skewer',n:35,zh:'串好 35 串糖葫芦',en:'Finish 35 skewers'}]];
+const QREW=[15,20,30],QBONUS=25;
+function questList(){const n=parseInt(todayStr().replace(/-/g,''),10);
+  const used={}; // 同一天的三个任务不挑同一种（以前会同时出「过 2 关」和「过 7 关」）
+  return QPOOL.map((all,i)=>{let x=Math.imul(n^(i+1)*0x9e3779b9,0x85ebca6b);x^=x>>>13;x=Math.imul(x,0xc2b2ae35);x^=x>>>16;const pool=all.filter(m=>!used[m.k]),m=pool[(x>>>0)%pool.length];used[m.k]=1;return Object.assign({r:QREW[i]},m)})}
+function questState(){const d=todayStr(),q=save.quest;
+  if(!q||typeof q!=='object'||q.d!==d||!Array.isArray(q.p)||!Array.isArray(q.ok)||q.p.length!==3||q.ok.length!==3)save.quest={d,p:[0,0,0],ok:[0,0,0],b:0};
+  return save.quest}
+function questDone(){const q=questState();return q.ok.filter(Boolean).length}
+function questBump(kind,v){
+  const L=questList(),q=questState();let got=false;
+  L.forEach((m,i)=>{if(m.k!==kind||q.ok[i])return;q.p[i]=(+q.p[i]||0)+v;
+    if(q.p[i]>=m.n){q.ok[i]=1;q.p[i]=m.n;save.coins+=m.r;got=true;stat().quests=(stat().quests||0)+1;
+      floatText(W/2,96,tr('✅ 任务完成：','✅ Mission done: ')+tr(m.zh,m.en),ZH?19:16,'#9bffcf',true);toast(tr('每日任务 🍬+'+m.r,'Daily mission 🍬+'+m.r))}});
+  if(got&&!q.b&&q.ok.every(Boolean)){q.b=1;save.coins+=QBONUS;toast(tr('今天 3 个任务全完成！再送 🍬'+QBONUS,'All 3 missions done! Bonus 🍬'+QBONUS))}
+  if(got){tone(660,0.12,'triangle',0.15,990);tone(990,0.2,'triangle',0.15,1320,0.1);persist()} // 进度本身随每 15 秒和结算时的存档一起存
+}
+// 结算页上的一行：今天做完几个、离完成最近的那个还差多少（玩家过关后多半直接点下一关，不回主页就想不起还有任务）
+function questLine(){
+  const L=questList(),q=questState(),n=questDone();if(n>=3)return tr('📋 今日任务 3/3 全完成 ✅','📋 Missions 3/3 all done ✅');
+  let b=-1,br=-1;L.forEach((m,i)=>{if(q.ok[i])return;const r=(+q.p[i]||0)/m.n;if(r>br){br=r;b=i}});
+  const m=L[b],p=Math.max(0,Math.min(m.n,+q.p[b]||0));
+  return tr('📋 今日任务 ','📋 Missions ')+n+'/3 · '+tr(m.zh,m.en)+(m.n>1?' '+p+'/'+m.n:'')}
+function drawQuests(){
+  dim(0.6);
+  const L=questList(),q=questState(),cw=Math.min(360,W-24),rh=80,ch=72+L.length*rh+58+66,x=(W-cw)/2,y=(H-ch)/2;
+  card(x,y,cw,ch);label(tr('每日任务','Daily Missions'),W/2,y+40,30,'#fff','900');
+  L.forEach((m,i)=>{const ry=y+72+i*rh,done=!!q.ok[i],p=Math.min(m.n,+q.p[i]||0);
+    ctx.save();rr(x+14,ry,cw-28,rh-10,14);ctx.fillStyle=done?'rgba(80,200,140,.22)':'rgba(255,255,255,.08)';ctx.fill();ctx.restore();
+    label(tr(m.zh,m.en),x+28,ry+20,15,'#fff','bold','left',cw-130);
+    label(done?'✅':'🍬'+m.r,x+cw-28,ry+20,15,done?'#9bffcf':'#ffe36e','bold','right');
+    const bw=cw-56,bx=x+28,by=ry+40;ctx.save();rr(bx,by,bw,10,5);ctx.fillStyle='rgba(0,0,0,.35)';ctx.fill();
+    if(p>0){rr(bx,by,Math.max(10,bw*p/m.n),10,5);ctx.fillStyle=done?'#5ee09a':'#4fc3ff';ctx.fill()}ctx.restore();
+    if(!done&&m.n>1)label(p+' / '+m.n,bx+bw,by+20,11,'rgba(255,255,255,.75)','normal','right')});
+  const fy=y+72+L.length*rh+8;
+  label(q.b?tr('全部完成，额外 🍬'+QBONUS+' 已到账 🎉','All done, bonus 🍬'+QBONUS+' received 🎉'):tr('三个全完成再送 🍬'+QBONUS,'Finish all 3 for a 🍬'+QBONUS+' bonus'),W/2,fy+8,15,q.b?'#9bffcf':'#ffe36e','bold',null,cw-30);
+  label(tr('每天 0 点换新任务 · 完成后糖果自动到账','New missions every day · candy is added automatically'),W/2,fy+34,12,'rgba(255,255,255,.7)','normal',null,cw-30);
+  button('qBack',(W-250)/2,y+ch-62,250,44,tr('返回','Back'),{ghost:true,size:16,fn:()=>{GM.state='menu'}});
 }
 
 /* ================= 每日礼包：连续来的天数越多给得越多（第 7 天封顶），断一天从头算 ================= */
@@ -501,7 +546,7 @@ function feedbackText(){
     '闯到第 '+save.lvl+' 关 · 过关 '+s.wins+' 次（每日挑战 '+s.dailyWins+'）· 好友挑战 '+(s.chal||0)+' 次（过 '+(s.chalWin||0)+'）· 重开 '+s.restarts+' · 走死 '+s.stuck,
     '总时长 '+Math.round(s.sec/60)+' 分钟 · 总步数 '+s.moves,
     '看广告(看完/打开)：翻倍 '+f('double')+' · 道具 '+f('prop')+' · 中途放弃 '+s.adSkip,
-    '道具使用 悔棋'+s.props.u+' 提示'+s.props.h+' 加签'+s.props.k+' · 剩余糖果 '+save.coins+' · 语言 '+(ZH?'中文':'英文')].join('\n');
+    '道具使用 悔棋'+s.props.u+' 提示'+s.props.h+' 加签'+s.props.k+' · 每日任务完成 '+(s.quests||0)+' · 剩余糖果 '+save.coins+' · 语言 '+(ZH?'中文':'英文')].join('\n');
 }
 
 /* ================= 画布界面组件 ================= */
@@ -686,6 +731,7 @@ function drawMenu(t){
   button('mLang',12,14,64,34,ZH?'EN':'中文',{ghost:true,size:14,fn:()=>{save.lang=ZH?'en':'zh';persist();applyLang()}});
   {const gi=giftInfo();if(!gi.claimed)button('mGift',W-124,14,112,34,'🎁 🍬+'+gi.amt,{style:'green',size:15,fn:claimGift});
     else label(tr('明天礼包 🍬+','Tomorrow 🍬+')+gi.amt,W-14,31,12,'rgba(255,255,255,.75)','normal','right')}
+  {const n=questDone();button('mQuest',W-124,56,112,34,'📋 '+tr('任务 ','Missions ')+n+'/3',{style:n>=3?'green':'blue',size:ZH?15:13,fn:()=>{GM.state='quests'}})}
   label('🍬 '+save.coins,W/2,31,15,'#ffe9c4');
   const bx=(W-260)/2,nl=save.lvl+1,sp=levelSpec(nl);
   if(pendChal){const c=pendChal;button('mPlay',bx,top+364,260,62,tr('🏆 好友挑战 · 第 '+c.lvl+' 关','🏆 Friend challenge · Lv '+c.lvl),{size:21,sub:tr('好友过了这一关，你能过吗？','They cleared it. Can you?'),fn:()=>{pendChal=null;chalSeen[c.lvl]=1;startGame('level',c.lvl,true)}})}
@@ -719,13 +765,14 @@ function drawEnd(){
   btns.push(['eShare',GM.mode==='level'?tr('📣 发给好友挑战这一关','📣 Challenge a friend'):tr('📣 分享战绩','📣 Share result'),{ghost:true,size:16,fn:()=>{const s=shareInfo();PF.share(s,()=>toast(tr('战绩已复制，快去发给好友吧！','Copied! Send it to your friends!')))}}]);
   btns.push(['eHome',tr('返回主页','Main menu'),{ghost:true,size:16,fn:goMenu}]);
   let bh=0;btns.forEach(b=>bh+=(b[2].ghost?42:52)+10);
-  const head=178,ch=head+bh+12,x=(W-330)/2,y=Math.max(8,(H-ch)/2);
+  const head=204,ch=head+bh+12,x=(W-330)/2,y=Math.max(8,(H-ch)/2);
   card(x,y,330,ch);let cy=y+40;
   label(E.title,W/2,cy,30,'#fff','900');cy+=32;
   label(GM.mode==='daily'?tr('每日挑战','Daily Challenge'):GM.chal?tr('好友挑战 · 第 '+GM.lvl+' 关（不影响你的进度）','Friend challenge · Lv '+GM.lvl+' (your progress is kept)'):tr('第 '+GM.lvl+' 关','Level '+GM.lvl),W/2,cy,14,'rgba(255,255,255,.85)','normal');cy+=26;
   const cols=[[String(E.moves),tr('步数','Moves')],[mmss(E.sec),tr('用时','Time')],['+'+E.earn,tr('🍬 糖果','🍬 Candy')]];
   cols.forEach((c,i)=>{const cx=x+55+i*110;label(c[0],cx,cy+12,24,'#fff');label(c[1],cx,cy+40,13,'rgba(255,255,255,.9)','normal')});
   cy+=70;
+  label(questLine(),W/2,cy+4,13,'#ffe9a8','normal','center',302);cy+=26;
   btns.forEach(b=>{const h=b[2].ghost?42:52;button(b[0],(W-250)/2,cy,250,h,b[1],b[2]);cy+=h+10});
 }
 function drawAd(){
@@ -764,7 +811,7 @@ function back(){ // 安卓返回键：返回 true 表示已处理
   if(GM.state==='ad'){closeAd(false);return true}
   if(GM.state==='play'){pause();return true}
   if(GM.state==='pause'){leaveHome();return true}
-  if(GM.state==='end'){goMenu();return true}
+  if(GM.state==='end'||GM.state==='quests'){goMenu();return true}
   return false;
 }
 
@@ -818,6 +865,7 @@ function draw(t,dt){
   const st=GM.state,inGame=st==='play'||st==='pause'||st==='end'||(st==='ad'&&GM.ad&&GM.ad.prev!=='menu');
   if(inGame){drawBoard(t);drawFx();drawSides();drawHud();if(st!=='end'&&!(st==='ad'&&GM.ad.prev==='end'))drawProps()}
   if(st==='menu'){drawMenu(t);drawFx()}
+  else if(st==='quests'){drawMenu(t);UI=[];drawQuests()}
   else if(st==='pause'){UI=[];drawPause()}
   else if(st==='end'){drawEnd();drawFx()}
   else if(st==='ad'){if(GM.ad.prev==='end')drawEnd();UI=[];drawAd()}
@@ -842,7 +890,7 @@ function botStep(){const m=botMove();if(!m)return false;GM.sel=-1;tapStick(m[0])
 return {back,pause,
   state:()=>GM.state, // 给平台外壳判断是否在游戏中
   // 以下仅供自动化测试
-  dbg:{chal:()=>pendChal,GM,startGame,finish,useProp,showAd,closeAd,feedbackText,goMenu,shareInfo,botMove,botStep,restart,
+  dbg:{questList,questState,questBump,questDone,chal:()=>pendChal,GM,startGame,finish,useProp,showAd,closeAd,feedbackText,goMenu,shareInfo,botMove,botStep,restart,
     stickCenter:i=>{const g=geo(),p=stickXY(i,g);return B2S(p.x,p.yb-FS*1.5,g)},
     getSave:()=>save,ui:()=>UI,tick:dt=>{update(dt||0.016);draw(PF.now()/1000,dt||0.016)},toScreen:(x,y)=>({x:x*S+OX,y:y*S+OY}),layout:()=>({H,S,OX,OY,SW,SH})}};
 }
