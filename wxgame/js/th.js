@@ -129,9 +129,10 @@ function levelSpec(n){
   return{n,colors,empty:n===1?1:2,hidden:n>=12&&n%4===0&&!first,first};
 }
 function dailySpec(dateNum){return{n:0,colors:7+dateNum%3,empty:2,hidden:dateNum%2===0,first:false,daily:true}}
-// 按规格发牌：随机打乱，要求有解、开局没有现成的整串
-function deal(spec,seed){
-  for(let k=0;k<200;k++){
+// 按规格发牌：随机打乱，要求有解、开局没有现成的整串。v 是第几种摆法（见 LV_VAR）
+function deal(spec,seed,v){
+  const k0=(v||0)*200;
+  for(let k=k0;k<k0+200;k++){
     const r=rng32(seed*977+k*7919+13),bag=[];
     for(let c=0;c<spec.colors;c++)for(let i=0;i<CAP;i++)bag.push(c);
     for(let i=bag.length-1;i>0;i--){const j=Math.floor(r()*(i+1)),t=bag[i];bag[i]=bag[j];bag[j]=t}
@@ -140,11 +141,24 @@ function deal(spec,seed){
     if(st.some(complete))continue;
     if(spec.colors>2&&st.some(s=>s.length&&topRun(s)>=3))continue;
     const sol=solve(st,40000);
-    if(sol)return{sticks:st,sol:sol.length,tries:k+1};
+    if(sol)return{sticks:st,sol:sol.length,tries:k-k0+1};
   }
   return null;
 }
-const genLevel=n=>deal(levelSpec(n),n);
+// 同样多的果子，随便发的牌难度能差几十倍。所以每一关、每一天用哪种摆法（36 进制一位）由 scripts/tune-levels.js 用机器人离线挑好，一波松一波紧
+const LV_VAR='000r3f01c1ggup5i73c0b9s14b16mc74lph741hc9f9a1nc0k563cclvbbgsde8s6b9in3x4qaon8wbfrly0k9rz1eswxv61zhpojop6p94qwudf728swqt0rhoi46se9jc5iiidb8jz7ucbh23tvcgrd91ywrsogeg6pph84o8jgpibab3n0dyvk6284kgxlzsm0etzxqalnz96rarw66afo3if9dubb2lmyldtr6bjh2epzt4dtorgli21xizmawdp4v0bdp1aalcg8awyuwti4nfqj5lgzp7bl3sji8xz';
+const DAILY0=20815,DAILY_VAR='ew3t8a0e3g851r2b49oq620m0u7jkhm0x6e2g6agmwa001940346lppdbf08cqj5fn30kuc8h5dk6e57db6h7jnc8861utb288e31j05c9cbx9i1u877a35c5h5v7gg92n3n1jz4d0d720202pyt1f6ii2x76gl3rhi2008jh03q0iod675937lu36062ne3w28cxcj4577827jm67ok2mce550hgn411623q011gdc6ge2cf1o9i29g4f19b1486052f3law6vu46h64i8my53s6v40eh0313ri2908mo5e3mau43c44b4i2fctgdo31360c92hbdn83e0aebj65fs7535bd4hkg84zh16g06h0019d4fd90g8aa41d01671c5e9u47ie11qo35h46345zjbl408dr72a118f6z8ae2b7tl70d4183anhls21b7c7989429qko8gc8mx3271qc3j7hi42hf21lr2x6d8072369zqra3kyc0a3ox7f62pd35db0x1g8j4f0o9al82eci7a13krdo0cee31d6j51sy71pj5o3txf6pn5d63ki5i9039rqlk3fl5p32fk70eh84d021liudpbh52a222142e45t0mka3e0f1f7i5w50s02c31422a28431061493b2a0z5d5g83bw16dv5zz043w080y6711j2k7602g0qgciqg1f47ge3a270300d83k40l'; // DAILY0 = 2026-12-28（从 1970-01-01 数的天数），一天一位
+const dayNo=dn=>Math.round(Date.UTC(Math.floor(dn/10000),Math.floor(dn/100)%100-1,dn%100)/864e5);
+const varAt=(t,i)=>i>=0&&i<t.length?parseInt(t[i],36):0;
+// 第 300 关以后没有挑过：借用第 201～300 关的摆法，换掉果子种类和签的顺序，看起来是新的一关
+function genLevel(n){
+  if(n<=300||LV_VAR.length<300)return deal(levelSpec(n),n,varAt(LV_VAR,n-1));
+  const m=201+(n-201)%100,L=deal(levelSpec(m),m,varAt(LV_VAR,m-1));if(!L)return null;
+  const r=rng32(n*7919+5),mix=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a};
+  const p=mix(FRUITS.map((f,i)=>i)),full=mix(L.sticks.filter(s=>s.length).map(s=>s.map(t=>p[t])));
+  return{sticks:full.concat(L.sticks.filter(s=>!s.length)),sol:L.sol,tries:L.tries};
+}
+const genDaily=dn=>deal(dailySpec(dn),dn,varAt(DAILY_VAR,dayNo(dn)-DAILY0));
 //</core>
 
 const VER='1.0';
@@ -296,7 +310,7 @@ function startGame(mode,lvl,chal){
   GM.chal=mode==='level'&&chal?true:false;if(GM.chal)stat().chal=(stat().chal||0)+1;
   save.run=null;markDay();persist();
   GM.day=todayStr();const dn=parseInt(GM.day.replace(/-/g,''),10);
-  let spec=mode==='daily'?dailySpec(dn):levelSpec(GM.lvl),L=deal(spec,mode==='daily'?dn:GM.lvl);
+  let spec=mode==='daily'?dailySpec(dn):levelSpec(GM.lvl),L=mode==='daily'?genDaily(dn):genLevel(GM.lvl);
   while(!L&&spec.colors>2){spec=Object.assign({},spec,{colors:spec.colors-1});L=deal(spec,GM.lvl+7)} // 兜底：理论上用不到
   GM.spec=spec;GM.start=L.sticks.map(s=>s.slice());GM.extra=false;GM.paid=false;
   GM.usedU=0;GM.usedH=0;GM.moves=0;GM.t=0;
@@ -325,7 +339,7 @@ function resumeRun(r){
   if(!I(r.mv)||r.mv>1e6||!N(r.t)||r.t>1e6||!Array.isArray(r.h)||r.h.length>3000||!Array.isArray(r.u)||r.u.length!==2||!r.u.every(v=>I(v)&&v<1e4))return false;
   if(!r.h.every(m=>Array.isArray(m)&&m.length===2&&I(m[0])&&I(m[1])&&m[0]<40&&m[1]<40))return false;
   const lvl=r.m==='daily'?0:r.l,dn=parseInt(r.d.replace(/-/g,''),10);
-  let spec=r.m==='daily'?dailySpec(dn):levelSpec(lvl),L=deal(spec,r.m==='daily'?dn:lvl);
+  let spec=r.m==='daily'?dailySpec(dn):levelSpec(lvl),L=r.m==='daily'?genDaily(dn):genLevel(lvl);
   while(!L&&spec.colors>2){spec=Object.assign({},spec,{colors:spec.colors-1});L=deal(spec,lvl+7)}
   if(!L)return false;
   const st=save.st,keep=[st.moves,st.stuck];let ok=true;
@@ -833,6 +847,6 @@ return {back,pause,
     getSave:()=>save,ui:()=>UI,tick:dt=>{update(dt||0.016);draw(PF.now()/1000,dt||0.016)},toScreen:(x,y)=>({x:x*S+OX,y:y*S+OY}),layout:()=>({H,S,OX,OY,SW,SH})}};
 }
 
-return {boot,VER,core:{CAP,FRUITS,paintFruit,levelSpec,dailySpec,deal,genLevel,solve,canMove,doMove,isDone,hasMove}};
+return {boot,VER,core:{CAP,FRUITS,paintFruit,levelSpec,dailySpec,deal,genLevel,genDaily,dayNo,LV_VAR,DAILY_VAR,DAILY0,solve,canMove,doMove,isDone,hasMove}};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=TH;
