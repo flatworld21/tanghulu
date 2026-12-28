@@ -176,12 +176,21 @@ function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMo
 /* ================= 存档 ================= */
 const SKEY='thfl_save_v1';
 let save={st:{first:'',days:[],wins:0,dailyWins:0,sec:0,ads:{},adSkip:0,props:{u:0,h:0,k:0},restarts:0,moves:0,stuck:0},
-  lvl:0,coins:30,props:{u:10,h:3,k:2},daily:{d:'',done:false},mute:false,tut:false};
+  lvl:0,coins:30,props:{u:10,h:3,k:2},daily:{d:'',done:false},mute:false,tut:false,skin:0,skins:[0]};
 let FRESH=true; // 第一次打开（没有存档）
+/* ================= 外观：用星星解锁，只换样子，不影响难度 ================= */
+const SKINS=[ // bg 背景，ba 草靶子，st 竹签（平时、选中），gl 糖衣（左、中、右）和描边
+  {zh:'红灯笼',en:'Red Lantern',bg:['#8a2438','#5a1628','#2a0a16'],ba:['#e6c27a','#a8773a'],st:['#e8c98a','#fff3c4'],gl:['255,205,110','255,170,60','255,140,40','255,236,180']},
+  {zh:'竹林小摊',en:'Bamboo Grove',price:120,bg:['#2f6b4c','#1c4a38','#0b231c'],ba:['#c5d67c','#6f8c3a'],st:['#cfdc92','#fbffd8'],gl:['235,240,130','190,220,90','150,200,70','245,255,190']},
+  {zh:'冰雪节',en:'Snow Festival',price:250,bg:['#3a74a8','#234a7c','#0f2348'],ba:['#eaf6ff','#8fb8da'],st:['#d5e6f2','#ffffff'],gl:['200,235,255','150,210,255','120,190,255','235,250,255']},
+  {zh:'樱花祭',en:'Sakura Fair',price:400,bg:['#a4507c','#6c2f5e','#301434'],ba:['#ffd3e2','#d07a9c'],st:['#f3cfd6','#fff2f6'],gl:['255,195,220','255,150,195','255,120,175','255,225,238']},
+  {zh:'星夜庙会',en:'Starry Fair',price:600,bg:['#4a3a8c','#2a2260','#100c2c'],ba:['#ffe08a','#c08a2c'],st:['#d8ccff','#ffffff'],gl:['215,190,255','255,215,130','170,140,255','255,240,190']}];
+const skin=()=>SKINS[save.skin]||SKINS[0];
 const SAVE_DEF=JSON.parse(JSON.stringify(save));
 try{const s=JSON.parse(PF.load(SKEY)||'null');if(s){FRESH=false;const st=Object.assign({},save.st,s.st||{});save=Object.assign(save,s);save.st=st}}catch(e){}
 // 存档可能被改坏或来自旧版本：对象 / 列表 / 数字类型不对的，换回默认值（防止开不了局）
 (function fixSave(o,d){for(const k in d){const dv=d[k],v=o[k];if(Array.isArray(dv)){if(!Array.isArray(v))o[k]=JSON.parse(JSON.stringify(dv))}else if(dv&&typeof dv==='object'){if(!v||typeof v!=='object'||Array.isArray(v))o[k]=JSON.parse(JSON.stringify(dv));else fixSave(v,dv)}else if(typeof dv==='number'&&(typeof v!=='number'||!isFinite(v)))o[k]=dv}})(save,SAVE_DEF);
+save.skins=save.skins.filter((v,i,a)=>typeof v==='number'&&v>=1&&v<SKINS.length&&v%1===0&&a.indexOf(v)===i);save.skins.unshift(0);if(save.skins.indexOf(save.skin)<0)save.skin=0;
 if(save.gift&&(typeof save.gift!=='object'||typeof save.gift.d!=='string'||!(save.gift.n>=0)||save.gift.n!==Math.floor(save.gift.n)))save.gift=null;
 function persist(){try{PF.save(SKEY,JSON.stringify(save))}catch(e){}}
 const stat=()=>save.st;
@@ -484,6 +493,34 @@ function drawQuests(){
   button('qBack',(W-250)/2,y+ch-62,250,44,tr('返回','Back'),{ghost:true,size:16,fn:()=>{GM.state='menu'}});
 }
 
+function canBuySkin(){return SKINS.some((k,i)=>save.skins.indexOf(i)<0&&save.coins>=k.price)}
+function pickSkin(i){
+  const k=SKINS[i];if(!k)return;
+  if(save.skins.indexOf(i)<0){
+    if(save.coins<k.price){toast(tr('糖果不够，还差 🍬'+(k.price-save.coins),'Not enough candy: need 🍬'+(k.price-save.coins)+' more'));sBad();return}
+    save.coins-=k.price;save.skins.push(i);stat().skinBuys=(stat().skinBuys||0)+1;sWin();happy();vib(40);
+    for(let j=0;j<3;j++)burst(W/2+(j-1)*90,H*0.3,['#ffd166','#ff7b6b','#6fb8ff'][j],18,200);
+    toast(tr('解锁了「'+k.zh+'」！','Unlocked '+k.en+'!'));
+  }
+  save.skin=i;persist();
+}
+function drawSkins(){
+  dim(0.6);const rh=78,ch=96+SKINS.length*rh+64,x=(W-350)/2,y=Math.max(8,(H-ch)/2);
+  card(x,y,350,ch);label(tr('换摊子','Stands'),W/2,y+36,26,'#fff','900');
+  label(tr('只换样子，不影响难度 · 现在有 🍬 ','Looks only · You have 🍬 ')+save.coins,W/2,y+70,14,'#fff3c4','normal',null,320);
+  SKINS.forEach((k,i)=>{
+    const ry=y+96+i*rh,own=save.skins.indexOf(i)>=0,on=save.skin===i,px=x+28,py=ry+10;
+    rr(x+14,ry,322,rh-10,16);ctx.fillStyle=on?'rgba(255,255,255,.2)':'rgba(0,0,0,.18)';ctx.fill();
+    if(on){ctx.lineWidth=2;ctx.strokeStyle='#ffe36e';ctx.stroke()}
+    ctx.save();{const g=ctx.createLinearGradient(0,py-4,0,py+52);k.bg.forEach((c,j)=>g.addColorStop(j/2,c));rr(px-4,py-4,80,56,7);ctx.fillStyle=g;ctx.fill();rr(px+2,py+42,68,7,3);const b=ctx.createLinearGradient(0,py+42,0,py+49);b.addColorStop(0,k.ba[0]);b.addColorStop(1,k.ba[1]);ctx.fillStyle=b;ctx.fill();ctx.lineCap='round';ctx.lineWidth=2.5;ctx.strokeStyle=k.st[0];for(const sx of [px+20,px+52]){ctx.beginPath();ctx.moveTo(sx,py+1);ctx.lineTo(sx,py+43);ctx.stroke()}for(let j=0;j<2;j++){drawFruitIcon(0,px+20,py+15+j*17,16);drawFruitIcon(j,px+52,py+15+j*17,16)}rr(px+9,py+4,22,37,11);ctx.fillStyle='rgba('+k.gl[1]+',.3)';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='rgba('+k.gl[3]+',.9)';ctx.stroke()};ctx.restore();
+    label(ZH?k.zh:k.en,x+116,ry+(rh-10)/2,18,'#fff',null,'left',96);
+    const bx=x+218,by=ry+(rh-10)/2-20;
+    if(on)label(tr('使用中 ✓','In use ✓'),bx+54,by+20,15,'#ffe36e');
+    else button('sk'+i,bx,by,108,40,own?tr('使用','Use'):'🍬 '+k.price,{style:own?'blue':save.coins>=k.price?'orange':'lock',size:17,fn:()=>pickSkin(i)});
+  });
+  button('skClose',(W-200)/2,y+ch-56,200,42,tr('返回','Back'),{ghost:true,size:16,fn:()=>{GM.state='menu'}});
+}
+
 /* ================= 每日礼包：连续来的天数越多给得越多（第 7 天封顶），断一天从头算 ================= */
 const GIFT=[20,30,40,50,60,80,120];
 function dayDiff(a,b){return Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/864e5)}
@@ -545,7 +582,7 @@ function feedbackText(){
     '闯到第 '+save.lvl+' 关 · 过关 '+s.wins+' 次（每日挑战 '+s.dailyWins+'）· 好友挑战 '+(s.chal||0)+' 次（过 '+(s.chalWin||0)+'）· 重开 '+s.restarts+' · 走死 '+s.stuck,
     '总时长 '+Math.round(s.sec/60)+' 分钟 · 总步数 '+s.moves,
     '看广告(看完/打开)：翻倍 '+f('double')+' · 道具 '+f('prop')+' · 中途放弃 '+s.adSkip,
-    '道具使用 悔棋'+s.props.u+' 提示'+s.props.h+' 加签'+s.props.k+' · 每日任务完成 '+(s.quests||0)+' · 剩余糖果 '+save.coins+' · 语言 '+(ZH?'中文':'英文')].join('\n');
+    '道具使用 悔棋'+s.props.u+' 提示'+s.props.h+' 加签'+s.props.k+' · 每日任务完成 '+(s.quests||0)+' · 剩余糖果 '+save.coins+' · 外观 '+save.skins.length+'/'+SKINS.length+'（用 '+skin().zh+'）· 语言 '+(ZH?'中文':'英文')].join('\n');
 }
 
 /* ================= 画布界面组件 ================= */
@@ -600,7 +637,7 @@ function dim(a){ctx.fillStyle='rgba(30,6,12,'+a+')';ctx.fillRect(-OX/S,-OY/S,SW/
 /* ================= 场景绘制 ================= */
 function drawBg(t){
   const x0=-OX/S,y0=-OY/S,w0=SW/S,h0=SH/S;
-  const g=ctx.createLinearGradient(0,y0,0,y0+h0);g.addColorStop(0,'#8a2438');g.addColorStop(0.5,'#5a1628');g.addColorStop(1,'#2a0a16');
+  const g=ctx.createLinearGradient(0,y0,0,y0+h0);const K=skin();g.addColorStop(0,K.bg[0]);g.addColorStop(0.5,K.bg[1]);g.addColorStop(1,K.bg[2]);
   ctx.fillStyle=g;ctx.fillRect(x0,y0,w0,h0);
   // 灯笼一样的暖色光斑
   const cols=['255,190,90','255,120,90','255,220,150'];
@@ -612,8 +649,8 @@ function drawBg(t){
 function glaze(x,yb,k,t){
   const y=yb-(CAP-1)*FS-25,h=(CAP-1)*FS+50;
   ctx.save();ctx.globalAlpha=k;rr(x-25,y,50,h,25);
-  const g=ctx.createLinearGradient(x-25,0,x+25,0);g.addColorStop(0,'rgba(255,205,110,.5)');g.addColorStop(0.5,'rgba(255,170,60,.16)');g.addColorStop(1,'rgba(255,140,40,.45)');
-  ctx.fillStyle=g;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='rgba(255,236,180,.9)';ctx.stroke();
+  const g=ctx.createLinearGradient(x-25,0,x+25,0);const G=skin().gl;g.addColorStop(0,'rgba('+G[0]+',.5)');g.addColorStop(0.5,'rgba('+G[1]+',.16)');g.addColorStop(1,'rgba('+G[2]+',.45)');
+  ctx.fillStyle=g;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='rgba('+G[3]+',.9)';ctx.stroke();
   ctx.lineCap='round';ctx.lineWidth=4;ctx.strokeStyle='rgba(255,255,255,.55)';ctx.beginPath();ctx.moveTo(x-15,y+26);ctx.lineTo(x-15,y+h-40);ctx.stroke();
   const sx=x+12+Math.sin(t*2+x)*3,sy=y+30+((t*30+x*3)%(h-60)),ss=3+2*Math.sin(t*5+x);
   ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.moveTo(sx,sy-ss*2);ctx.lineTo(sx+ss*0.5,sy-ss*0.5);ctx.lineTo(sx+ss*2,sy);ctx.lineTo(sx+ss*0.5,sy+ss*0.5);ctx.lineTo(sx,sy+ss*2);ctx.lineTo(sx-ss*0.5,sy+ss*0.5);ctx.lineTo(sx-ss*2,sy);ctx.lineTo(sx-ss*0.5,sy-ss*0.5);ctx.closePath();ctx.fill();
@@ -625,13 +662,13 @@ function drawBoard(t){
   // 草靶子（底座）
   for(let r=0;r<g.rows;r++){const cnt=r===0?g.per:g.n-g.per,p=stickXY(r===0?0:g.per,g),w=cnt*g.sw+10,y=p.yb+30;
     ctx.save();rr(W/2-w/2,y+4,w,16,8);ctx.fillStyle='rgba(0,0,0,.3)';ctx.fill();
-    const bg=ctx.createLinearGradient(0,y,0,y+16);bg.addColorStop(0,'#e6c27a');bg.addColorStop(1,'#a8773a');rr(W/2-w/2,y,w,16,8);ctx.fillStyle=bg;ctx.fill();ctx.restore()}
+    const bg=ctx.createLinearGradient(0,y,0,y+16);bg.addColorStop(0,skin().ba[0]);bg.addColorStop(1,skin().ba[1]);rr(W/2-w/2,y,w,16,8);ctx.fillStyle=bg;ctx.fill();ctx.restore()}
   for(let i=0;i<g.n;i++){
     const p=stickXY(i,g),s=GM.sticks[i],done=stickDone(i);
     let nx=0;if(GM.nudge.i===i&&GM.nudge.t>0)nx=Math.sin(GM.nudge.t*50)*5*(GM.nudge.t/0.25);
     const x=p.x+nx;
     // 竹签
-    ctx.save();ctx.lineCap='round';ctx.lineWidth=5;ctx.strokeStyle=GM.sel===i?'#fff3c4':'#e8c98a';ctx.beginPath();ctx.moveTo(x,p.top);ctx.lineTo(x,p.yb+34);ctx.stroke();
+    ctx.save();ctx.lineCap='round';ctx.lineWidth=5;ctx.strokeStyle=skin().st[GM.sel===i?1:0];ctx.beginPath();ctx.moveTo(x,p.top);ctx.lineTo(x,p.yb+34);ctx.stroke();
     ctx.lineWidth=1.5;ctx.strokeStyle='rgba(120,80,30,.5)';ctx.beginPath();ctx.moveTo(x+1.5,p.top+3);ctx.lineTo(x+1.5,p.yb+32);ctx.stroke();ctx.restore();
     if(GM.hint&&(GM.hint.a===i||GM.hint.b===i)){const k=0.5+0.5*Math.sin(t*7);ctx.save();rr(x-g.sw/2+3,p.top-10,g.sw-6,p.yb+30-p.top+10,16);
       ctx.lineWidth=3;ctx.strokeStyle='rgba(255,227,110,'+(0.45+0.5*k)+')';ctx.stroke();ctx.fillStyle='rgba(255,227,110,'+(0.06+0.08*k)+')';ctx.fill();ctx.restore();
@@ -730,6 +767,7 @@ function drawMenu(t){
   button('mLang',12,14,64,34,ZH?'EN':'中文',{ghost:true,size:14,fn:()=>{save.lang=ZH?'en':'zh';persist();applyLang()}});
   {const gi=giftInfo();if(!gi.claimed)button('mGift',W-124,14,112,34,'🎁 🍬+'+gi.amt,{style:'green',size:15,fn:claimGift});
     else label(tr('明天礼包 🍬+','Tomorrow 🍬+')+gi.amt,W-14,31,12,'rgba(255,255,255,.75)','normal','right')}
+  button('mSkin',12,56,112,34,'🎨 '+tr('摊子','Stands'),{style:'blue',size:ZH?15:13,badge:canBuySkin()?{t:'!',c:'#ff4d6d'}:null,fn:()=>{GM.state='skin'}});
   {const n=questDone();button('mQuest',W-124,56,112,34,'📋 '+tr('任务 ','Missions ')+n+'/3',{style:n>=3?'green':'blue',size:ZH?15:13,fn:()=>{GM.state='quests'}})}
   label('🍬 '+save.coins,W/2,31,15,'#ffe9c4');
   const bx=(W-260)/2,nl=save.lvl+1,sp=levelSpec(nl);
@@ -810,7 +848,7 @@ function back(){ // 安卓返回键：返回 true 表示已处理
   if(GM.state==='ad'){closeAd(false);return true}
   if(GM.state==='play'){pause();return true}
   if(GM.state==='pause'){leaveHome();return true}
-  if(GM.state==='end'||GM.state==='quests'){goMenu();return true}
+  if(GM.state==='end'||GM.state==='quests'||GM.state==='skin'){goMenu();return true}
   return false;
 }
 
@@ -865,6 +903,7 @@ function draw(t,dt){
   if(inGame){drawBoard(t);drawFx();drawSides();drawHud();if(st!=='end'&&!(st==='ad'&&GM.ad.prev==='end'))drawProps()}
   if(st==='menu'){drawMenu(t);drawFx()}
   else if(st==='quests'){drawMenu(t);UI=[];drawQuests()}
+  else if(st==='skin'){drawMenu(t);UI=[];drawSkins()}
   else if(st==='pause'){UI=[];drawPause()}
   else if(st==='end'){drawEnd();drawFx()}
   else if(st==='ad'){if(GM.ad.prev==='end')drawEnd();UI=[];drawAd()}
@@ -889,7 +928,7 @@ function botStep(){const m=botMove();if(!m)return false;GM.sel=-1;tapStick(m[0])
 return {back,pause,
   state:()=>GM.state, // 给平台外壳判断是否在游戏中
   // 以下仅供自动化测试
-  dbg:{questList,questState,questBump,questDone,chal:()=>pendChal,GM,startGame,finish,useProp,showAd,closeAd,feedbackText,goMenu,shareInfo,botMove,botStep,restart,
+  dbg:{SKINS,pickSkin,questList,questState,questBump,questDone,chal:()=>pendChal,GM,startGame,finish,useProp,showAd,closeAd,feedbackText,goMenu,shareInfo,botMove,botStep,restart,
     stickCenter:i=>{const g=geo(),p=stickXY(i,g);return B2S(p.x,p.yb-FS*1.5,g)},
     getSave:()=>save,ui:()=>UI,tick:dt=>{update(dt||0.016);draw(PF.now()/1000,dt||0.016)},toScreen:(x,y)=>({x:x*S+OX,y:y*S+OY}),layout:()=>({H,S,OX,OY,SW,SH})}};
 }
